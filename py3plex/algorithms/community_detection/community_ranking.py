@@ -6,6 +6,7 @@ communities using PageRank-based metrics and hierarchical clustering.
 """
 
 import multiprocessing as mp
+from collections import defaultdict
 from typing import Any, Dict, List, Tuple
 
 import numpy as np
@@ -55,45 +56,50 @@ def create_tree(centers: np.ndarray) -> Dict[int, Dict[str, List]]:
         b: Any
         if merge[0] <= len(to_merge):
             # if it is an original point read it from the centers array
-            a = centers[int(merge[0]) - 1]
+            a = centers[int(merge[0])]
         else:
             # other wise read the cluster that has been created
             a = clusters[int(merge[0])]
 
         if merge[1] <= len(to_merge):
-            b = centers[int(merge[1]) - 1]
+            b = centers[int(merge[1])]
         else:
             b = clusters[int(merge[1])]
-        # the clusters are 1-indexed by scipy
+        # Cluster IDs start after the original points.
         clusters[1 + i + len(to_merge)] = {"children": [a, b]}
         # ^ you could optionally store other info here (e.g distances)
     return clusters
 
 
 def return_infomap_communities(network: Any) -> List[List[int]]:
+    try:
+        import infomap
+    except ImportError as exc:
+        raise ImportError(
+            "Infomap requires the optional 'infomap' package; "
+            "install it with pip install py3plex[infomap]."
+        ) from exc
 
     infomapWrapper = infomap.Infomap("--two-level --silent")
 
     # Add link weight as an optional third argument
     for e in network.edges():
-        infomapWrapper.addLink(e[0], e[1])
+        infomapWrapper.add_link(e[0], e[1])
     infomapWrapper.run()
-    tree = infomapWrapper.tree
     logger.info(
-        "Found %d modules with codelength: %f", tree.numTopModules(), tree.codelength()
+        "Found %d modules with codelength: %f",
+        infomapWrapper.num_top_modules,
+        infomapWrapper.codelength,
     )
     logger.info("#node module")
     part = defaultdict(list)
-    for node in tree.leafIter():
-        part[node.moduleIndex()].append(node.physIndex)
+    for node in infomapWrapper.nodes:
+        part[node.module_id].append(node.node_id)
     return list(part.values())
 
 
 if __name__ == "__main__":
-    from collections import defaultdict
-
     import community
-    from infomap import infomap
     from networkx.algorithms.community import LFR_benchmark_graph
     from scipy.cluster.hierarchy import fcluster
     from sklearn.cluster import MiniBatchKMeans
