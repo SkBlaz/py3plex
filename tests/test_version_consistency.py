@@ -98,8 +98,7 @@ def test_release_metadata_alignment_in_docs_and_readme():
 
     agents = _read("AGENTS.md")
     readme = _read("README.md")
-    rendered_docs_options = _read("docs/_static/documentation_options.js")
-    rendered_index = _read("docs/index.html")
+    docs_workflow = _read(".github/workflows/docs.yml")
     front_matter = _read("book/front_matter.rst")
     bibliography = _read("book/bibliography.rst")
     reproducibility_chapter = _read("book/part5_systems/chapter16_reproducible_environments.rst")
@@ -118,9 +117,11 @@ def test_release_metadata_alignment_in_docs_and_readme():
     assert f"py3plex_version: {version}" in reproducibility_chapter
     assert f"py3plex:{version}" in docker_appendix
 
-    assert re.search(r"img\.shields\.io/badge/lines-[0-9.]+K-blue", readme)
-    assert re.search(r"img\.shields\.io/badge/tests-[0-9.]+K-blue", readme)
+    assert "## Installation" in readme
+    assert "## Quickstart" in readme
     assert "img.shields.io/pypi/v/py3plex)" in readme
     assert not re.search(r"img\.shields\.io/badge/[^)]*PyPI[^)]*[0-9]+\.[0-9]+\.[0-9]+", readme, re.IGNORECASE)
-    assert f"VERSION: '{version}'" in rendered_docs_options
-    assert f"py3plex {version} documentation" in rendered_index
+    assert "actions/upload-pages-artifact@" in docs_workflow
+    assert "actions/deploy-pages@" in docs_workflow
+    assert "path: docfiles/_build/html/" in docs_workflow
+    assert "git commit" not in docs_workflow

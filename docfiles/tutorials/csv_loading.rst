@@ -392,5 +392,5 @@ After loading CSV data:
 * :doc:`../user_guide/visualization` - Create publication-quality visualizations
 * :doc:`../user_guide/community_detection` - Detect communities and clusters
 
-For more examples, see the `examples/ directory <https://github.com/SkBlaz/py3plex/tree/main/examples>`_ 
+For more examples, see the `examples/ directory <https://github.com/SkBlaz/py3plex/tree/master/examples>`_
 in the GitHub repository.

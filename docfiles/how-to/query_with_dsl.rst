@@ -2115,7 +2115,7 @@ For networks with 1000+ nodes, this can provide **100x speedup** when computing 
 * **Community and Support:**
 
 * Report issues or request features: https://github.com/SkBlaz/py3plex/issues
-* Example notebooks: https://github.com/SkBlaz/py3plex/tree/main/examples
+* Example scripts: https://github.com/SkBlaz/py3plex/tree/master/examples
 * py3plex documentation: https://skblaz.github.io/py3plex/
 
 Further Reading: The Py3plex Book

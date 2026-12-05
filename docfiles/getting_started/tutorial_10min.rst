@@ -1,7 +1,8 @@
 Quick Start Tutorial
 ====================
 
-Get started with py3plex in just a few minutes. This tutorial shows you the essential concepts through three focused examples.
+Load a dataset, build a two-layer network, and detect communities.
+Install py3plex first; each example below can then be run in a Python session.
 
 .. admonition::  Executable Examples
    :class: tip
@@ -33,7 +34,7 @@ Run inside a virtual environment to keep dependencies isolated.
 
 ----
 
-Example 1: Load and Query (1 min)
+Example 1: Load and Query
 ----------------------------------
 
 Load a built-in dataset and run a simple query:
@@ -43,49 +44,38 @@ Load a built-in dataset and run a simple query:
     from py3plex.datasets import load_aarhus_cs
     from py3plex.dsl import Q
 
-    # 1. Load network
     network = load_aarhus_cs()
-
-    # 2. Run query - find nodes with degree > 5
-    result = (
-        Q.nodes()
-        .where(degree__gt=5)
-        .compute("degree_centrality")
-        .execute(network)
-    )
-
-    # 3. Inspect result
-    print(f"Found {len(result.nodes)} high-degree nodes")
-    df = result.to_pandas()
-    print("\nTop high-degree nodes:")
-    print(df[['id', 'degree_centrality']].head())
+    result = (Q.nodes().where(degree__gt=5)
+              .compute("degree_centrality").execute(network))
+    print(result)
+    print(result.to_pandas()[["id", "layer", "degree_centrality"]].head())
 
 **Expected output (illustrative):**
 
 .. code-block:: text
 
-    Found 8 high-degree nodes
-    
-    Top high-degree nodes:
-                 id  degree_centrality
-    0  (u12, work)           0.241379
-    1  (u05, work)           0.206897
-    2  (u41, social)         0.189655
-    3  (u33, social)         0.172414
-    4  (u20, leisure)        0.172414
+       id  layer  degree_centrality
+    0   3  lunch           0.035874
+    1  10  lunch           0.053812
+    2  11  lunch           0.053812
+    3  14  lunch           0.049327
+    4  15  lunch           0.058296
 
 **What this does:**
 
-* Loads the Aarhus CS multilayer social network (61 nodes, 5 layers)
-* Filters nodes with more than 5 connections
-* Computes degree centrality
+* Loads the Aarhus CS multilayer social network (61 physical nodes, 5 layers)
+* Filters node replicas with aggregate degree above five
+* Computes aggregate degree centrality
 * Displays results as a pandas DataFrame
+
+The result representation appears before the table. Rows identify replicas
+(``id``, ``layer``); one physical node can appear in several rows.
 
 **Next:** See ``examples/network_analysis/`` for advanced DSL queries.
 
 ----
 
-Example 2: Create Network (2 min)
+Example 2: Create a Network
 ----------------------------------
 
 Create a simple multilayer network from scratch:
@@ -94,10 +84,8 @@ Create a simple multilayer network from scratch:
 
     from py3plex.core.multinet import multi_layer_network
 
-    # 1. Create network
     network = multi_layer_network(directed=False)
 
-    # 2. Add edges (nodes created automatically)
     network.add_edges([
         {'source': 'Alice', 'target': 'Bob', 
          'source_type': 'social', 'target_type': 'social'},
@@ -111,8 +99,7 @@ Create a simple multilayer network from scratch:
          'source_type': 'work', 'target_type': 'work'},
     ])
 
-    # 3. Print statistics
-    print(f"Nodes: {len(list(network.get_nodes()))}")
+    print(f"Node replicas: {len(list(network.get_nodes()))}")
     print(f"Edges: {len(list(network.get_edges()))}")
     print(f"Layers: {len(network.layers)}")
 
@@ -127,38 +114,31 @@ Create a simple multilayer network from scratch:
 
 ----
 
-Example 3: Community Detection API (2 min)
+Example 3: Detect Communities
 -------------------------------------------
 
-Learn the API for community detection in multilayer networks:
+Run multilayer Louvain with a fixed seed:
 
 .. code-block:: python
 
     from py3plex.datasets import load_aarhus_cs
+    from py3plex.algorithms.community_detection.multilayer_modularity import (
+        louvain_multilayer,
+    )
 
-    # 1. Load network
     network = load_aarhus_cs()
+    partition = louvain_multilayer(network, random_state=42)
+    print(f"Communities: {len(set(partition.values()))}")
+    print(list(partition.items())[:5])
 
-    # 2. Network info
-    nodes = list(network.get_nodes())
-    print(f"Network loaded: {len(nodes)} nodes")
-    print(f"Layers: {len(network.layers)}")
-
-    # 3. Community detection API pattern
-    print("\nCommunity detection API:")
-    print("  from py3plex.algorithms.community_detection.multilayer_modularity import louvain_multilayer")
-    print("  partition = louvain_multilayer(network, random_state=42)")
-
-**What this does:**
-
-* Loads the Aarhus CS network
-* Shows network structure (nodes and layers)
-* Demonstrates the API pattern for multilayer community detection
-* Points to detailed examples in the repository
+``partition`` maps each node replica to a community label. The algorithm runs
+across the network, so a community can contain replicas from different layers.
+The seed makes repeated runs reproducible with the same library versions.
 
 **Note:** Node IDs may be strings or numbers. Each partition key identifies a node replica as ``(node_id, layer)``.
 
-**Next:** See ``examples/network_analysis/`` for detailed community detection patterns.
+**Next:** See :doc:`../how-to/run_community_detection` for algorithm choices
+and partition quality measures.
 
 ----
 
@@ -172,29 +152,9 @@ Next Steps
 3. **Visualization:** :doc:`../user_guide/visualization` - Create plots
 4. **Advanced Topics:** See the book (PDF) for case studies
 
-**Example categories:**
-
-* ``getting_started/`` - Introductory scripts and datasets
-* ``network_analysis/`` - DSL queries and community detection
-* ``io_and_data/`` - Loading and exporting data
-* ``visualization/`` - Network plots
-* ``advanced/`` - Dynamics, uncertainty, and specialized analyses
-* ``pipelines/`` - Reusable analysis workflows
-
 See :doc:`../examples/index` for the complete examples catalog.
 
 **Getting help:**
 
 * :doc:`common_issues` - Troubleshooting guide
 * `GitHub Issues <https://github.com/SkBlaz/py3plex/issues>`_ - Report bugs
-* `GitHub Discussions <https://github.com/SkBlaz/py3plex/discussions>`_ - Ask questions
-
-----
-
-Related Documentation
----------------------
-
-* :doc:`installation` - Setup guide
-* :doc:`../examples/index` - All examples
-* :doc:`../user_guide/networks` - Network concepts
-* :doc:`../user_guide/dsl` - Query language reference

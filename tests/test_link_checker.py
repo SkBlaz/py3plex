@@ -7,7 +7,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 
 
 def test_link_checker_exists():
@@ -20,7 +19,7 @@ def test_link_checker_exists():
 def test_link_checker_runs_successfully():
     """Test that link checker runs without errors."""
     script_path = Path(__file__).parent.parent / "scripts" / "check_links.py"
-    
+
     result = subprocess.run(
         [sys.executable, str(script_path)],
         capture_output=True,
@@ -28,10 +27,10 @@ def test_link_checker_runs_successfully():
         cwd=script_path.parent.parent,
         timeout=60
     )
-    
+
     # Should exit with 0 if all links are valid
     assert result.returncode == 0, f"Link checker failed:\n{result.stdout}\n{result.stderr}"
-    
+
     # Should report success
     assert "All links validated successfully" in result.stdout or "Link validation" in result.stdout
 
@@ -39,21 +38,21 @@ def test_link_checker_runs_successfully():
 def test_no_new_markdown_files():
     """Test that no unexpected markdown files have been added."""
     repo_root = Path(__file__).parent.parent
-    
+
     # Get all markdown files (exclude cache/build directories)
     md_files = sorted([
         str(p.relative_to(repo_root))
         for p in repo_root.rglob("*.md")
         if ".pytest_cache" not in str(p) and "node_modules" not in str(p)
     ])
-    
+
     # Expected markdown files (based on repository audit)
     expected_md_files = [
         ".github/copilot-instructions.md",
         "AGENTS.md",
         "README.md",
         "benchmarks/README.md",
-        "docs/flaky_tests_guide.md",
+        "docfiles/dev/flaky_tests_guide.md",
         "example_images/README.md",
         "examples/README.md",
         "examples/advanced/README.md",
@@ -72,17 +71,17 @@ def test_no_new_markdown_files():
         "py3plex/uncertainty/README.md",
         "scripts/README.md",
     ]
-    
+
     # Verify count matches
     assert len(md_files) == len(expected_md_files), (
         f"Expected {len(expected_md_files)} markdown files, found {len(md_files)}. "
         f"New files: {set(md_files) - set(expected_md_files)}"
     )
-    
+
     # Verify all expected files exist
     missing_files = set(expected_md_files) - set(md_files)
     assert not missing_files, f"Missing expected markdown files: {missing_files}"
-    
+
     # Verify no unexpected files exist
     unexpected_files = set(md_files) - set(expected_md_files)
     assert not unexpected_files, f"Unexpected markdown files found: {unexpected_files}"
@@ -133,7 +132,7 @@ def test_no_emojis_in_repository_text_files():
 def test_link_statistics():
     """Test that link checker reports expected statistics."""
     script_path = Path(__file__).parent.parent / "scripts" / "check_links.py"
-    
+
     result = subprocess.run(
         [sys.executable, str(script_path)],
         capture_output=True,
@@ -141,12 +140,12 @@ def test_link_statistics():
         cwd=script_path.parent.parent,
         timeout=60
     )
-    
+
     # Should include statistics
     assert "Link Statistics:" in result.stdout
     assert "GitHub links:" in result.stdout
     assert "Total:" in result.stdout
-    
+
     # Parse total links
     for line in result.stdout.split('\n'):
         if 'Total:' in line:

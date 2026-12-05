@@ -1437,5 +1437,5 @@ What's Next?
 - :doc:`community_detection` — Detect communities for color-coding
 - :doc:`../deployment/performance_scalability` — Optimize for large networks
 
-For more examples, see the `visualization examples <https://github.com/SkBlaz/py3plex/tree/main/examples>`_ 
+For more examples, see the `visualization examples <https://github.com/SkBlaz/py3plex/tree/master/examples/visualization>`_
 in the GitHub repository.

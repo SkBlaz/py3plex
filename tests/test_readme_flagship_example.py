@@ -17,7 +17,10 @@ def test_flagship_readme_example(monkeypatch):
     """Execute the published example and verify that it produces a ranked table."""
     monkeypatch.setenv("MPLBACKEND", "Agg")
     readme = Path(__file__).resolve().parents[1] / "README.md"
-    snippet = readme.read_text(encoding="utf-8").split("\n```python\n", 1)[1]
+    section = readme.read_text(encoding="utf-8").split(
+        "## End-to-End Example", 1
+    )[1]
+    snippet = section.split("\n```python\n", 1)[1]
     source = snippet.split("\n```", 1)[0]
     namespace = {}
     exec(compile(source, str(readme), "exec"), namespace)

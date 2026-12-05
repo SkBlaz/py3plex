@@ -562,5 +562,5 @@ Next Steps
 - :doc:`visualization_guide` - Visualization options
 - :doc:`tutorials/csv_loading` - Load data from CSV
 
-For more examples, see the `examples/ directory <https://github.com/SkBlaz/py3plex/tree/main/examples>`_ 
+For more examples, see the `examples/ directory <https://github.com/SkBlaz/py3plex/tree/master/examples>`_
 in the GitHub repository.
