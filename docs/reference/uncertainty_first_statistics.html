@@ -194,6 +194,10 @@
 <section id="overview">
 <h2>Overview<a class="headerlink" href="#overview" title="Link to this heading"></a></h2>
 <p>py3plex implements an <strong>uncertainty-first statistics system</strong> where every statistic is represented as <code class="docutils literal notranslate"><span class="pre">(value</span> <span class="pre">+</span> <span class="pre">uncertainty</span> <span class="pre">+</span> <span class="pre">provenance)</span></code>. This design makes uncertainty a core part of statistics computation, not an afterthought.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">py3plex.stats</span></code> for arithmetic on individual uncertain values. The
+<code class="docutils literal notranslate"><span class="pre">py3plex.uncertainty</span></code> module provides series and graph resampling routines
+such as <code class="docutils literal notranslate"><span class="pre">StatSeries</span></code> and <code class="docutils literal notranslate"><span class="pre">bootstrap_metric</span></code>. Run the statistics core and
+registry tests with <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pytest</span> <span class="pre">tests/test_stats_core.py</span> <span class="pre">tests/test_stats_registry.py</span></code>.</p>
 <section id="key-principles">
 <h3>Key Principles<a class="headerlink" href="#key-principles" title="Link to this heading"></a></h3>
 <ol class="arabic simple">
