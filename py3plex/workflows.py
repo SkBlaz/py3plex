@@ -326,6 +326,7 @@ class WorkflowRunner:
         logger.info(f"Executing {len(self.config.operations)} operation(s)...")
         self.results.clear()
         self._reset_operation_statuses()
+        self._run_error = None
 
         for i, operation in enumerate(self.config.operations):
             op_type = operation["type"]
@@ -647,9 +648,8 @@ class WorkflowRunner:
                     if self._run_error is not None:
                         logger.error(f"Could not save workflow status: {e}")
                     else:
-                        raise Py3plexIOError(
-                            f"Could not save workflow status: {e}"
-                        ) from e
+                        self._run_error = f"Could not save workflow status: {e}"
+                        raise Py3plexIOError(self._run_error) from e
         return {
             "successful": self.successful,
             "operations": list(self.operation_statuses),

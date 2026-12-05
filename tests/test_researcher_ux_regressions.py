@@ -27,7 +27,7 @@ from py3plex.dsl.warnings import (
 )
 from py3plex.dynamics.errors import SimulationConfigError
 from py3plex.dynamics.result import SimulationResult
-from py3plex.exceptions import AlgorithmError
+from py3plex.exceptions import AlgorithmError, Py3plexIOError
 from py3plex.ml.embedding.netmf import NetMFEmbedding
 from py3plex.workflows import WorkflowConfig, WorkflowRunner
 
@@ -295,6 +295,27 @@ def test_status_report_does_not_overwrite_result_summary(tmp_path):
     assert len(summary) == 2
     report = json.loads((tmp_path / "workflow_status.report.json").read_text())
     assert report["successful"]
+
+
+def test_status_only_write_failure_marks_run_unsuccessful(tmp_path, monkeypatch):
+    import builtins
+
+    data = workflow_config(tmp_path)
+    data["operations"][0]["parameters"]["measure"] = "degree"
+    runner = WorkflowRunner(WorkflowConfig(data))
+    original_open = builtins.open
+
+    def open_except_status(path, *args, **kwargs):
+        if str(path).endswith("workflow_status.json"):
+            raise PermissionError("status destination denied")
+        return original_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", open_except_status)
+    with pytest.raises(Py3plexIOError, match="status destination denied"):
+        runner.run()
+    assert not runner.successful
+    runner.execute_operations()
+    assert runner.successful
 
 
 def test_capabilities_identifies_imported_package_and_interpreter(capsys):
