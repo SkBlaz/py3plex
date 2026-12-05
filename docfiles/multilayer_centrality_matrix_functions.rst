@@ -51,7 +51,8 @@ where :math:`A_{\text{supra}}` is the supra-adjacency matrix.
 
 **Reference:** Estrada, E., & Hatano, N. (2008). Communicability in complex networks. Physical Review E, 77(3), 036111.
 
-.. autofunction:: py3plex.algorithms.multilayer_algorithms.supra_matrix_function_centrality.communicability_centrality
+See :func:`py3plex.algorithms.multilayer_algorithms.supra_matrix_function_centrality.communicability_centrality`
+for the complete function signature and parameters.
 
 Katz Centrality
 ~~~~~~~~~~~~~~~
@@ -77,7 +78,8 @@ where :math:`\alpha < 1/\lambda_{\max}(A_{\text{supra}})` is the attenuation par
 
 **Reference:** Katz, L. (1953). A new status index derived from sociometric analysis. Psychometrika, 18(1), 39-43.
 
-.. autofunction:: py3plex.algorithms.multilayer_algorithms.supra_matrix_function_centrality.katz_centrality
+See :func:`py3plex.algorithms.multilayer_algorithms.supra_matrix_function_centrality.katz_centrality`
+for the complete function signature and parameters.
 
 Usage Examples
 --------------

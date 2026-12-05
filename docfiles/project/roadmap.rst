@@ -202,7 +202,7 @@ Staying Updated
 
 * **GitHub Releases:** https://github.com/SkBlaz/py3plex/releases
 * **Issue Tracker:** https://github.com/SkBlaz/py3plex/issues
-* **Discussions:** https://github.com/SkBlaz/py3plex/discussions
+* **Questions and feature requests:** https://github.com/SkBlaz/py3plex/issues
 
 Next Steps
 ----------

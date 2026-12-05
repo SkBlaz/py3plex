@@ -642,4 +642,4 @@ Related Documentation
 **Security Resources:**
 
 * OWASP Flask Security: https://owasp.org/www-project-web-security-testing-guide/
-* Flask Security Best Practices: https://flask.palletsprojects.com/en/2.3.x/security/
+* Flask Security Considerations: https://flask.palletsprojects.com/en/stable/web-security/

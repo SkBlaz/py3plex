@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # py3plex documentation build configuration file, created by
 # sphinx-quickstart on Thu Mar 22 08:29:28 2018.
@@ -19,7 +18,7 @@
 #
 import os
 import sys
-sys.path.insert(0, os.path.abspath('../py3plex'))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
 # -- General configuration ------------------------------------------------
 
@@ -30,7 +29,52 @@ sys.path.insert(0, os.path.abspath('../py3plex'))
 # Add any Sphinx extension module names here, as strings. They can be
 # extensions coming with Sphinx (named 'sphinx.ext.*') or your custom
 # ones.
-extensions = ['sphinx.ext.autodoc', 'sphinx.ext.napoleon', 'sphinx.ext.mathjax', 'sphinx.ext.todo']
+extensions = [
+    'sphinx.ext.autodoc',
+    'sphinx.ext.autosummary',
+    'sphinx.ext.intersphinx',
+    'sphinx.ext.mathjax',
+    'sphinx.ext.napoleon',
+    'sphinx.ext.todo',
+    'sphinx.ext.viewcode',
+    'sphinx_copybutton',
+    'sphinx_autodoc_typehints',
+    'myst_parser',
+]
+
+autosummary_generate = True
+napoleon_use_ivar = True
+autodoc_type_aliases = {
+    'CompareStmt': 'py3plex.dsl.ast.CompareStmt',
+    'ComparisonResult': 'py3plex.comparison.result.ComparisonResult',
+    'LayerExprBuilder': 'py3plex.dsl.builder.LayerExprBuilder',
+    'DynamicsStmt': 'py3plex.dsl.ast.DynamicsStmt',
+    'NullModelResult': 'py3plex.nullmodels.result.NullModelResult',
+    'NullModelStmt': 'py3plex.dsl.ast.NullModelStmt',
+    'PathResult': 'py3plex.paths.result.PathResult',
+    'PathStmt': 'py3plex.dsl.ast.PathStmt',
+    'PatternQueryBuilder': 'py3plex.dsl.patterns.builder.PatternQueryBuilder',
+    'GraphProgram': 'py3plex.dsl.program.program.GraphProgram',
+    'Robustness': 'py3plex.contracts.contract.Robustness',
+    'SemiringClosureStmt': 'py3plex.dsl.ast.SemiringClosureStmt',
+    'SemiringPathStmt': 'py3plex.dsl.ast.SemiringPathStmt',
+    'TrajectoriesStmt': 'py3plex.dsl.ast.TrajectoriesStmt',
+}
+napoleon_type_aliases = {
+    'UncertaintyConfig': 'py3plex.uncertainty.types.UncertaintyConfig',
+    'ResamplingStrategy': 'py3plex.uncertainty.types.ResamplingStrategy',
+    'StatSeries': 'py3plex.uncertainty.types.StatSeries',
+}
+typehints_fully_qualified = True
+
+intersphinx_mapping = {
+    'python': ('https://docs.python.org/3', None),
+    'numpy': ('https://numpy.org/doc/stable/', None),
+    'pandas': ('https://pandas.pydata.org/pandas-docs/stable/', None),
+    'networkx': ('https://networkx.org/documentation/stable/', None),
+    'matplotlib': ('https://matplotlib.org/stable/', None),
+    'sklearn': ('https://scikit-learn.org/stable/', None),
+}
 
 # Mock optional heavy dependencies so autodoc can import modules without them installed
 autodoc_mock_imports = ['gensim', 'rdflib']
@@ -42,7 +86,31 @@ templates_path = ['_templates']
 # You can specify multiple suffix as a list of string:
 #
 # source_suffix = ['.rst', '.md']
-source_suffix = '.rst'
+source_suffix = {'.rst': 'restructuredtext', '.md': 'markdown'}
+
+html_context = {
+    'redirects': {
+        'algorithm_roadmap': 'reference/algorithm_reference',
+        'apidocs': 'reference/api_index',
+        'config_workflows': 'how-to/reproduce_workflows',
+        'core_idea': 'concepts/py3plex_core_model',
+        'examples_reference': 'examples/index',
+        'gui': 'gui/gui_user_guide',
+        'gui_architecture': 'gui/gui_architecture',
+        'gui_testing': 'gui/gui_testing',
+        'recipes': 'user_guide/recipes_and_workflows',
+        'flaky_tests_guide': 'dev/flaky_tests_guide',
+    },
+}
+html_additional_pages = dict.fromkeys(html_context['redirects'], 'redirect.html')
+linkcheck_timeout = 15
+linkcheck_retries = 2
+linkcheck_anchors = False
+# Local GUI endpoints require a running server; ACM blocks automated DOI checks.
+linkcheck_ignore = [
+    r'https?://localhost(?::\d+)?(?:/|$)',
+    r'https://doi\.org/10\.1145/(2939672\.2939754|2623330\.2623732)$',
+]
 
 # The master toctree document.
 master_doc = 'index'
@@ -133,10 +201,10 @@ htmlhelp_basename = 'py3plexdoc'
 latex_elements = {
     'papersize': 'a4paper',
     'pointsize': '11pt',
-    
+
     # Use openany to avoid blank pages between chapters
     'extraclassoptions': 'openany,oneside',
-    
+
     # Minimal preamble - only essential packages that don't conflict with Sphinx
     'preamble': r'''
 % Use Latin Modern fonts for better rendering
@@ -154,7 +222,7 @@ latex_elements = {
 
     # Use htbp for more flexible figure placement (H can cause issues)
     'figure_align': 'htbp',
-    
+
     # Prevent "(continues on next page)" markers and wrap indicators in code blocks
     # verbatimhintsturnover=false: removes "(continues on next page)" markers
     # verbatimwrapslines=false: disables line wrapping (prevents ˓→ continuation markers)

@@ -78,7 +78,33 @@ Both methods install:
 * Core dependencies
 * Testing tools (pytest, coverage)
 * Linting tools (black, ruff, isort, mypy)
-* Documentation tools (sphinx)
+
+Documentation Development
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Install the documentation extra separately:
+
+.. code-block:: bash
+
+    python -m pip install -e ".[docs]"
+    make docs-check
+    make docs-strict
+    make docs-linkcheck
+
+Open ``docfiles/_build/html/index.html`` to review the built site.
+The external link check is advisory on pull requests and enforced by the
+weekly scheduled workflow, since remote sites may be temporarily unavailable.
+
+HTML, search indexes, and generated API pages are build artifacts, not source
+files. Do not commit generated HTML under ``docs/`` or API stubs under
+``docfiles/reference/generated/``. GitHub Actions publishes the site and PDFs
+using a Pages artifact; it never commits generated output back to the branch.
+Repository maintainers must select **GitHub Actions** as the Pages build source
+in repository settings when migrating from the old ``master:/docs`` deployment.
+
+Keep the checked-in PDFs for existing repository download links. Add redirects
+in ``docfiles/conf.py`` when retiring a published page, and keep useful legacy
+guides reachable from the archive rather than deleting unique examples.
 
 Development Workflow
 --------------------

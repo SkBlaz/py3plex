@@ -520,6 +520,6 @@ See Also
 --------
 
 
-* `Multilayer Centrality Tutorial <multilayer_centrality_tutorial.md>`_
-* `Supra-Adjacency Matrices <../docfiles/supra.rst>`_
+* :doc:`multilayer_centrality`
+* :doc:`../supra`
 * Community Detection in py3plex
