@@ -27,6 +27,19 @@ Workflows follow a fixed lifecycle:
 
 Results in memory are keyed as ``<dataset>_<operation>_<index>`` to avoid collisions across repeated operations.
 
+Python callers continue after individual operation failures by default, preserving
+the existing behavior. Construct ``WorkflowRunner(config, strict=True)`` to stop
+and raise on the first failure. This is fail-fast, not transactional rollback.
+Each ``run()`` clears prior in-memory results and returns a dictionary with
+``successful`` and ``operations``; ``runner.successful`` is also available.
+
+The CLI is strict by default. ``py3plex run-config workflow.yaml --continue-on-error``
+continues after operation failures but still returns a nonzero exit code.
+When output is configured, ``workflow_status.json`` records overall success,
+per-operation status (``success``, ``failed``, ``skipped``, ``not_run``), and errors,
+separately from the unchanged results summary. If the summary is configured with
+that filename, status is written to ``workflow_status.report.json`` instead.
+
 Configuration Format
 --------------------
 
@@ -347,7 +360,7 @@ Run workflows programmatically:
        runner = WorkflowRunner(config)
        runner.run()
 
-Results are kept in memory during the run and optionally written to disk based on the ``output`` section. If ``output`` is omitted, no files are written. The Python API raises ``ValueError`` on validation failure.
+Results are kept in memory during the run and optionally written to disk based on the ``output`` section. If ``output`` is omitted, no files are written. The Python API raises ``Py3plexFormatError`` on validation failure.
 
 Examples
 --------

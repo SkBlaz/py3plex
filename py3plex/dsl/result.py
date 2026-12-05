@@ -485,7 +485,7 @@ class QueryResult:
         from py3plex.dsl.benchmark_result import BenchmarkResultHelper
 
         return BenchmarkResultHelper(self)
-    
+
     def has_uq(self, column: str) -> bool:
         """Check if a column contains UQ information.
         
@@ -497,22 +497,22 @@ class QueryResult:
         """
         if column not in self.attributes:
             return False
-        
+
         values = self.attributes[column]
-        
+
         # Check if it's a dict-style column
         if isinstance(values, dict):
             # Check first value
             first_val = next(iter(values.values()), None)
             return isinstance(first_val, dict) and ("mean" in first_val or "value" in first_val)
-        
+
         # Check if it's a list-style column
         if isinstance(values, list) and values:
             first_val = values[0]
             return isinstance(first_val, dict) and ("mean" in first_val or "value" in first_val)
-        
+
         return False
-    
+
     @property
     def uq_columns(self) -> List[str]:
         """Get list of columns that contain UQ information.
@@ -666,7 +666,9 @@ class QueryResult:
                 df = _expand_embeddings_into_df(df, self.embeddings, self.items, embedding_prefix)
             return df
 
-        elif self.target == "edges":
+        elif self.target == "edges" and not (self.meta.get("grouping") or {}).get(
+            "aggregated"
+        ):
             # Build edge dataframe with standard columns
             rows = []
             for edge in self.items:
@@ -782,11 +784,19 @@ class QueryResult:
         else:
             # Node dataframe
             rows = []
+            grouping = self.meta.get("grouping") or {}
+            aggregate_keys = (
+                grouping.get("keys", []) if grouping.get("aggregated") else []
+            )
             for node_item in self.items:
                 row = {}
 
                 # Extract node info - nodes are (node_id, layer) tuples
-                if isinstance(node_item, tuple) and len(node_item) >= 2:
+                if aggregate_keys:
+                    values = node_item if len(aggregate_keys) > 1 else (node_item,)
+                    if include_grouping:
+                        row.update(zip(aggregate_keys, values))
+                elif isinstance(node_item, tuple) and len(node_item) >= 2:
                     row["id"] = node_item[0]
                     row["layer"] = node_item[1]
                 else:
@@ -865,7 +875,11 @@ class QueryResult:
                 df = pd.DataFrame(rows)
             else:
                 # Return empty DataFrame with expected columns
-                columns = ["id", "layer"] + list(self.attributes.keys())
+                columns = (
+                    (aggregate_keys if include_grouping else [])
+                    if aggregate_keys
+                    else ["id", "layer"]
+                ) + list(self.attributes.keys())
                 df = pd.DataFrame(columns=columns)
 
             # Apply grouping metadata if present
@@ -1321,7 +1335,7 @@ class QueryResult:
             rows.append(row)
 
         return pd.DataFrame(rows)
-    
+
     def counterexample(
         self,
         claim: str,
@@ -1363,7 +1377,7 @@ class QueryResult:
         """
         from py3plex.counterexamples import find_counterexample
         from py3plex.counterexamples.types import Budget
-        
+
         # Try to get network from meta
         network = self.meta.get("_network")
         if network is None:
@@ -1371,20 +1385,20 @@ class QueryResult:
                 "Network context not available in QueryResult. "
                 "Cannot generate counterexample from result alone."
             )
-        
+
         if params is None:
             params = {}
-        
+
         budget = Budget(
             max_tests=budget_max_tests,
             max_witness_size=budget_max_witness_size,
         )
-        
+
         # Extract layers from result if available
         layers = None
         if "layers" in self.meta:
             layers = self.meta["layers"]
-        
+
         return find_counterexample(
             network=network,
             claim_str=claim,
@@ -1401,7 +1415,7 @@ class QueryResult:
         parts = [f"QueryResult("]
         parts.append(f"  target='{self.target}'")
         parts.append(f"  count={len(self.items)}")
-        
+
         # Show computed attributes if any
         if self.attributes:
             attr_names = list(self.attributes.keys())
@@ -1409,7 +1423,7 @@ class QueryResult:
                 parts.append(f"  attributes=[{', '.join(repr(a) for a in attr_names)}]")
             else:
                 parts.append(f"  attributes=[{', '.join(repr(a) for a in attr_names[:3])}, ... +{len(attr_names)-3} more]")
-        
+
         # Show computed metrics if tracked
         if self.computed_metrics:
             metrics = sorted(self.computed_metrics)
@@ -1417,7 +1431,7 @@ class QueryResult:
                 parts.append(f"  computed=[{', '.join(repr(m) for m in metrics)}]")
             else:
                 parts.append(f"  computed=[{', '.join(repr(m) for m in metrics[:3])}, ... +{len(metrics)-3} more]")
-        
+
         # Show grouping status
         if "grouping" in self.meta:
             grouping_info = self.meta["grouping"]
@@ -1425,27 +1439,27 @@ class QueryResult:
                 group_type = grouping_info.get("type", "unknown")
                 n_groups = len(grouping_info.get("groups", []))
                 parts.append(f"  grouping='{group_type}' ({n_groups} groups)")
-        
+
         # Show uncertainty status
         if self.meta.get("has_uncertainty"):
             uq_method = self.meta.get("uq_method", "unknown")
             parts.append(f"  uncertainty='{uq_method}'")
-        
+
         # Show provenance status
         if self.provenance:
             mode = self.provenance.get("mode", "unknown")
             parts.append(f"  provenance='{mode}'")
             if self.is_replayable:
                 parts.append(f"  replayable=True")
-        
+
         parts.append(")")
-        
+
         # If single line, use compact format
         result = "\n".join(parts) if len(parts) > 4 else (
             f"QueryResult(target='{self.target}', count={len(self.items)}, "
             f"attributes={list(self.attributes.keys())[:3]}{'...' if len(self.attributes) > 3 else ''})"
         )
-        
+
         return result
 
     def join(
@@ -1512,7 +1526,7 @@ class QueryResult:
 
         # Create minimal SelectStmt (will be materialized from result data)
         return SelectStmt(target=target)
-    
+
     def explain(self) -> str:
         """Generate human-readable explanation of the query execution.
         
@@ -1532,10 +1546,10 @@ class QueryResult:
             >>> print(result.explain())
         """
         from py3plex.errors import Colors
-        
+
         lines = []
         use_color = Colors.supports_color()
-        
+
         # Header
         if use_color:
             lines.append(f"{Colors.BOLD}{Colors.BLUE}Query Explanation{Colors.RESET}")
@@ -1543,12 +1557,12 @@ class QueryResult:
             lines.append("Query Explanation")
         lines.append("=" * 60)
         lines.append("")
-        
+
         # Query summary
         lines.append(f"Target: {self.target}")
         lines.append(f"Results: {len(self.items)} items")
         lines.append("")
-        
+
         # Layers
         if "layers" in self.meta:
             layers = self.meta["layers"]
@@ -1557,14 +1571,14 @@ class QueryResult:
             else:
                 lines.append("Layers: all")
             lines.append("")
-        
+
         # Computed metrics
         if self.computed_metrics:
             lines.append("Computed metrics:")
             for metric in sorted(self.computed_metrics):
                 lines.append(f"  - {metric}")
             lines.append("")
-        
+
         # Grouping
         if "grouping" in self.meta:
             grouping = self.meta["grouping"]
@@ -1573,19 +1587,19 @@ class QueryResult:
                 if "keys" in grouping:
                     lines.append(f"  Keys: {', '.join(grouping['keys'])}")
                 lines.append("")
-        
+
         # Diagnostics
         if "diagnostics" in self.meta:
             diag_data = self.meta["diagnostics"]
-            
+
             if diag_data:
                 lines.append("Diagnostics:")
                 lines.append("")
-                
+
                 # Handle different formats
                 if isinstance(diag_data, list):
                     from py3plex.diagnostics.core import Diagnostic
-                    
+
                     for diag_item in diag_data:
                         if isinstance(diag_item, dict):
                             # Convert dict to Diagnostic object
@@ -1599,7 +1613,7 @@ class QueryResult:
                             # Already a Diagnostic object
                             lines.append(diag_item.format(use_color=use_color))
                         lines.append("")
-        
+
         # Suggested next queries
         lines.append("Suggested next steps:")
         if not self.computed_metrics:
@@ -1609,9 +1623,9 @@ class QueryResult:
         if not self.meta.get("has_uncertainty", False):
             lines.append("  - Add uncertainty: .uq(method='bootstrap', n_samples=100)")
         lines.append("  - Export to CSV: .to_pandas().to_csv('results.csv')")
-        
+
         return "\n".join(lines)
-    
+
     def debug(self) -> str:
         """Generate detailed debug information about query execution.
         
@@ -1632,10 +1646,10 @@ class QueryResult:
         """
         from py3plex.errors import Colors
         import json
-        
+
         lines = []
         use_color = Colors.supports_color()
-        
+
         # Header
         if use_color:
             lines.append(f"{Colors.BOLD}{Colors.RED}Query Debug Information{Colors.RESET}")
@@ -1643,12 +1657,12 @@ class QueryResult:
             lines.append("Query Debug Information")
         lines.append("=" * 60)
         lines.append("")
-        
+
         # Basic info
         lines.append(f"Target: {self.target}")
         lines.append(f"Result count: {len(self.items)}")
         lines.append("")
-        
+
         # AST (if available)
         if "ast" in self.meta:
             lines.append("AST Structure:")
@@ -1660,7 +1674,7 @@ class QueryResult:
             else:
                 lines.append(str(ast_data))
             lines.append("")
-        
+
         # Execution plan
         if "execution_plan" in self.meta:
             lines.append("Execution Plan:")
@@ -1670,7 +1684,7 @@ class QueryResult:
             else:
                 lines.append(str(plan))
             lines.append("")
-        
+
         # Timing information
         if "timing" in self.meta:
             lines.append("Timing:")
@@ -1678,7 +1692,7 @@ class QueryResult:
             for stage, duration in timing.items():
                 lines.append(f"  {stage}: {duration:.3f}s")
             lines.append("")
-        
+
         # Cache information
         if "cache_stats" in self.meta:
             lines.append("Cache Statistics:")
@@ -1688,7 +1702,7 @@ class QueryResult:
                 lines.append(f"  Misses: {cache.get('misses', 0)}")
                 lines.append(f"  Hit rate: {cache.get('hit_rate', 0.0):.1%}")
             lines.append("")
-        
+
         # Backend calls
         if "backend_calls" in self.meta:
             lines.append("Backend Calls:")
@@ -1701,7 +1715,7 @@ class QueryResult:
                 else:
                     lines.append(f"  - {call}")
             lines.append("")
-        
+
         # Randomness sources
         if "random_seeds" in self.meta:
             lines.append("Random Seeds:")
@@ -1710,7 +1724,7 @@ class QueryResult:
                 for source, seed in seeds.items():
                     lines.append(f"  {source}: {seed}")
             lines.append("")
-        
+
         # All metadata (fallback)
         if not any(k in self.meta for k in ["ast", "execution_plan", "timing", "cache_stats", "backend_calls"]):
             lines.append("Available Metadata:")
@@ -1719,7 +1733,7 @@ class QueryResult:
                     lines.append(f"  - {key}")
             lines.append("")
             lines.append("(Use .meta[key] to access specific metadata)")
-        
+
         return "\n".join(lines)
 
     def explain_plan(self, analyze: bool = False) -> dict:
@@ -1810,9 +1824,9 @@ class QueryResult:
             AlgebraConfig,
             AmbiguousIdentityError,
         )
-        
+
         check_result_compatibility(self, other)
-        
+
         # Get or infer identity strategy
         config = AlgebraConfig()
         if 'identity_strategy' in self.meta:
@@ -1824,21 +1838,21 @@ class QueryResult:
                 "Identity strategy is ambiguous for multilayer results. "
                 "Specify explicitly: result.resolve(identity='by_id') or result.resolve(identity='by_replica')"
             )
-        
+
         # Get conflict resolution strategy
         if 'conflict_resolution' in self.meta:
             config.conflict_resolution = self.meta['conflict_resolution']
         elif 'conflict_resolution' in other.meta:
             config.conflict_resolution = other.meta['conflict_resolution']
-        
+
         # Build identity map
         id_to_item1 = {extract_item_identity(item, config.identity_strategy): item for item in self.items}
         id_to_item2 = {extract_item_identity(item, config.identity_strategy): item for item in other.items}
-        
+
         # Union of identities
         all_ids = set(id_to_item1.keys()) | set(id_to_item2.keys())
         shared_ids = set(id_to_item1.keys()) & set(id_to_item2.keys())
-        
+
         # Merge items (prefer full item from first result for shared IDs)
         result_items = []
         for item_id in all_ids:
@@ -1846,23 +1860,23 @@ class QueryResult:
                 result_items.append(id_to_item1[item_id])
             else:
                 result_items.append(id_to_item2[item_id])
-        
+
         # Merge attributes
         result_attributes = {}
-        
+
         # Detect conflicts
         conflicts = detect_attribute_conflicts(self.attributes, other.attributes, shared_ids)
-        
+
         # Merge each attribute
         for attr in set(self.attributes.keys()) | set(other.attributes.keys()):
             values1 = self.attributes.get(attr, {})
             values2 = other.attributes.get(attr, {})
-            
+
             merged_values = {}
             for item_id in all_ids:
                 item1 = id_to_item1.get(item_id)
                 item2 = id_to_item2.get(item_id)
-                
+
                 val1 = (
                     values1.get(item1)
                     if isinstance(values1, dict) and item_id in id_to_item1 else None
@@ -1871,7 +1885,7 @@ class QueryResult:
                     values2.get(item2)
                     if isinstance(values2, dict) and item_id in id_to_item2 else None
                 )
-                
+
                 if val1 is not None and val2 is not None:
                     # Both have value - resolve conflict
                     if attr in conflicts or val1 != val2:
@@ -1884,15 +1898,15 @@ class QueryResult:
                     merged_val = val2
                 else:
                     continue
-                
+
                 # Use the actual item from result_items
                 actual_item = (
                     id_to_item1[item_id] if item_id in id_to_item1 else id_to_item2[item_id]
                 )
                 merged_values[actual_item] = merged_val
-            
+
             result_attributes[attr] = merged_values
-        
+
         # Merge metadata
         result_meta = {
             'algebra_operation': 'union',
@@ -1901,14 +1915,14 @@ class QueryResult:
             'identity_strategy': config.identity_strategy.value if hasattr(config.identity_strategy, 'value') else config.identity_strategy,
             'conflict_resolution': config.conflict_resolution.value if hasattr(config.conflict_resolution, 'value') else config.conflict_resolution,
         }
-        
+
         # Merge uncertainty info
         uq1 = self.meta.get('uncertainty')
         uq2 = other.meta.get('uncertainty')
         merged_uq = merge_uncertainty_info(uq1, uq2)
         if merged_uq:
             result_meta['uncertainty'] = merged_uq
-        
+
         return QueryResult(
             target=self.target,
             items=result_items,
@@ -1916,7 +1930,7 @@ class QueryResult:
             meta=result_meta,
             computed_metrics=self.computed_metrics | other.computed_metrics
         )
-    
+
     def __and__(self, other: "QueryResult") -> "QueryResult":
         """Intersection operator: r1 & r2
         
@@ -1943,9 +1957,9 @@ class QueryResult:
             AlgebraConfig,
             AmbiguousIdentityError,
         )
-        
+
         check_result_compatibility(self, other)
-        
+
         # Get or infer identity strategy
         config = AlgebraConfig()
         if 'identity_strategy' in self.meta:
@@ -1957,38 +1971,38 @@ class QueryResult:
                 "Identity strategy is ambiguous for multilayer results. "
                 "Specify explicitly: result.resolve(identity='by_id') or result.resolve(identity='by_replica')"
             )
-        
+
         # Get conflict resolution strategy
         if 'conflict_resolution' in self.meta:
             config.conflict_resolution = self.meta['conflict_resolution']
         elif 'conflict_resolution' in other.meta:
             config.conflict_resolution = other.meta['conflict_resolution']
-        
+
         # Build identity map
         id_to_item1 = {extract_item_identity(item, config.identity_strategy): item for item in self.items}
         id_to_item2 = {extract_item_identity(item, config.identity_strategy): item for item in other.items}
-        
+
         # Intersection of identities
         shared_ids = set(id_to_item1.keys()) & set(id_to_item2.keys())
-        
+
         # Keep items from first result
         result_items = [id_to_item1[item_id] for item_id in shared_ids]
-        
+
         # Merge attributes (only for shared items)
         result_attributes = {}
         conflicts = detect_attribute_conflicts(self.attributes, other.attributes, shared_ids)
-        
+
         for attr in set(self.attributes.keys()) | set(other.attributes.keys()):
             values1 = self.attributes.get(attr, {})
             values2 = other.attributes.get(attr, {})
-            
+
             merged_values = {}
             for item_id in shared_ids:
                 item = id_to_item1[item_id]
-                
+
                 val1 = values1.get(item) if isinstance(values1, dict) else None
                 val2 = values2.get(id_to_item2[item_id]) if isinstance(values2, dict) else None
-                
+
                 if val1 is not None and val2 is not None:
                     if attr in conflicts or val1 != val2:
                         merged_val = resolve_attribute_conflict(attr, val1, val2, config.conflict_resolution)
@@ -2000,11 +2014,11 @@ class QueryResult:
                     merged_val = val2
                 else:
                     continue
-                
+
                 merged_values[item] = merged_val
-            
+
             result_attributes[attr] = merged_values
-        
+
         # Merge metadata
         result_meta = {
             'algebra_operation': 'intersection',
@@ -2012,7 +2026,7 @@ class QueryResult:
             'result_count': len(result_items),
             'identity_strategy': config.identity_strategy.value if hasattr(config.identity_strategy, 'value') else config.identity_strategy,
         }
-        
+
         # Merge uncertainty info
         merged_uq = merge_uncertainty_info(
             self.meta.get('uncertainty'),
@@ -2020,7 +2034,7 @@ class QueryResult:
         )
         if merged_uq:
             result_meta['uncertainty'] = merged_uq
-        
+
         return QueryResult(
             target=self.target,
             items=result_items,
@@ -2028,7 +2042,7 @@ class QueryResult:
             meta=result_meta,
             computed_metrics=self.computed_metrics | other.computed_metrics
         )
-    
+
     def __sub__(self, other: "QueryResult") -> "QueryResult":
         """Difference operator: r1 - r2
         
@@ -2052,9 +2066,9 @@ class QueryResult:
             AlgebraConfig,
             AmbiguousIdentityError,
         )
-        
+
         check_result_compatibility(self, other)
-        
+
         # Get identity strategy
         config = AlgebraConfig()
         if 'identity_strategy' in self.meta:
@@ -2066,18 +2080,18 @@ class QueryResult:
                 "Identity strategy is ambiguous for multilayer results. "
                 "Specify explicitly: result.resolve(identity='by_id') or result.resolve(identity='by_replica')"
             )
-        
+
         # Build identity sets
         ids1 = {extract_item_identity(item, config.identity_strategy) for item in self.items}
         ids2 = {extract_item_identity(item, config.identity_strategy) for item in other.items}
-        
+
         # Difference
         diff_ids = ids1 - ids2
-        
+
         # Keep items from first result that are in difference
         id_to_item1 = {extract_item_identity(item, config.identity_strategy): item for item in self.items}
         result_items = [id_to_item1[item_id] for item_id in diff_ids]
-        
+
         # Keep only attributes for result items
         result_attributes = {}
         for attr, values in self.attributes.items():
@@ -2092,14 +2106,14 @@ class QueryResult:
                 result_attributes[attr] = [values_by_item.get(item) for item in result_items]
             else:
                 result_attributes[attr] = values
-        
+
         result_meta = {
             'algebra_operation': 'difference',
             'operand_counts': [len(self.items), len(other.items)],
             'result_count': len(result_items),
             'identity_strategy': config.identity_strategy.value if hasattr(config.identity_strategy, 'value') else config.identity_strategy,
         }
-        
+
         return QueryResult(
             target=self.target,
             items=result_items,
@@ -2107,7 +2121,7 @@ class QueryResult:
             meta=result_meta,
             computed_metrics=self.computed_metrics.copy()
         )
-    
+
     def __xor__(self, other: "QueryResult") -> "QueryResult":
         """Symmetric difference operator: r1 ^ r2
         
@@ -2131,9 +2145,9 @@ class QueryResult:
             AlgebraConfig,
             AmbiguousIdentityError,
         )
-        
+
         check_result_compatibility(self, other)
-        
+
         # Get identity strategy
         config = AlgebraConfig()
         if 'identity_strategy' in self.meta:
@@ -2145,26 +2159,26 @@ class QueryResult:
                 "Identity strategy is ambiguous for multilayer results. "
                 "Specify explicitly"
             )
-        
+
         # Build identity maps
         id_to_item1 = {extract_item_identity(item, config.identity_strategy): item for item in self.items}
         id_to_item2 = {extract_item_identity(item, config.identity_strategy): item for item in other.items}
-        
+
         # Symmetric difference
         ids1 = set(id_to_item1.keys())
         ids2 = set(id_to_item2.keys())
         sym_diff_ids = ids1 ^ ids2
-        
+
         # Build result items
         result_items = []
         result_attributes = {}
-        
+
         for item_id in sym_diff_ids:
             if item_id in id_to_item1:
                 result_items.append(id_to_item1[item_id])
             else:
                 result_items.append(id_to_item2[item_id])
-        
+
         # Merge attributes from both sources
         for attr in set(self.attributes.keys()) | set(other.attributes.keys()):
             values1 = self.attributes.get(attr, {})
@@ -2173,28 +2187,28 @@ class QueryResult:
                 values1 = dict(zip(self.items, values1))
             if isinstance(values2, list):
                 values2 = dict(zip(other.items, values2))
-            
+
             merged_values = {}
             for item in result_items:
                 item_id = extract_item_identity(item, config.identity_strategy)
-                
+
                 if item_id in id_to_item1:
                     val = values1.get(item) if isinstance(values1, dict) else None
                 else:
                     val = values2.get(item) if isinstance(values2, dict) else None
-                
+
                 if val is not None:
                     merged_values[item] = val
-            
+
             result_attributes[attr] = merged_values
-        
+
         result_meta = {
             'algebra_operation': 'symmetric_difference',
             'operand_counts': [len(self.items), len(other.items)],
             'result_count': len(result_items),
             'identity_strategy': config.identity_strategy.value if hasattr(config.identity_strategy, 'value') else config.identity_strategy,
         }
-        
+
         return QueryResult(
             target=self.target,
             items=result_items,
