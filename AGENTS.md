@@ -7757,6 +7757,19 @@ entry point is `canonicalize_ast_scoped(query_ast, scope)`, which returns a
 
 ## Performance Guidelines
 
+For the exact-parity performance paths, run
+`python benchmarks/paired_performance.py --repeats 3`. The runner compares an
+archived clean Git baseline against the current worktree and writes raw paired
+timings and semantic/CSR digests to `feedback/performance-results.json`.
+Reports include observed timing thresholds and the local-versus-rescored
+Louvain gain diagnostic; these are machine-local measurements, not guarantees.
+Automatic GraphProgram caching bypasses cheap degree variants; explicit
+`cache_policy="enabled"` still hashes full graph content to observe direct edits.
+NetworkX full-result export and multiedge insertion specialize only standard
+storage, retaining custom graph/factory hooks through fallback paths.
+Louvain's existing local arithmetic is retained: it is not bit-equivalent to
+subtracting two complete modularity scores.
+
 ### Network Size Recommendations
 
 | Network Size | Recommended Actions |

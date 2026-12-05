@@ -2849,6 +2849,26 @@ class multi_layer_network:
         # Resolve once per call rather than once per edge
         func = getattr(self.core_network, target_function)
 
+        if (target_function == "add_edge" and not raw
+                and type(self.core_network) in (nx.MultiGraph, nx.MultiDiGraph)
+                and isinstance(edge_dict_list, list)):
+            def records():
+                for edge in edge_dict_list:
+                    if "source_type" in edge and "target_type" in edge:
+                        source = (edge["source"], edge["source_type"])
+                        target = (edge["target"], edge["target_type"])
+                    else:
+                        source = (edge["source"], self.dummy_layer)
+                        target = (edge["target"], self.dummy_layer)
+                    attrs = {key: value for key, value in edge.items()
+                             if key not in ("source", "target", "source_type", "target_type", "key")}
+                    if any(not isinstance(key, str) for key in attrs):
+                        raise TypeError("keywords must be strings")
+                    yield source, target, edge.get("key"), attrs
+            from .nx_compat import _add_multiedges
+            _add_multiedges(self.core_network, records())
+            return
+
         def _apply(edge_dict):
             # Work with a copy to avoid mutating the original dictionary
             edge_dict = edge_dict.copy()

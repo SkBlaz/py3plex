@@ -34,6 +34,59 @@ except ImportError:
 NX_VERSION = tuple(map(int, nx.__version__.split(".")[:2]))
 
 
+def _add_multiedges(graph: Any, records: Any) -> None:
+    """Insert keyed records with NetworkX order/key/update semantics.
+
+    Only standard, unfrozen dict-backed multigraphs use the storage fast path.
+    Custom graphs and factories keep NetworkX's hooks.
+    """
+    factories = (
+        "node_dict_factory", "node_attr_dict_factory", "adjlist_outer_dict_factory",
+        "adjlist_inner_dict_factory", "edge_key_dict_factory", "edge_attr_dict_factory",
+    )
+    if (type(graph) not in (nx.MultiGraph, nx.MultiDiGraph)
+            or nx.is_frozen(graph)
+            or any(getattr(graph, name) is not dict for name in factories)):
+        graph.add_edges_from(records)
+        return
+    adjacency, nodes = graph._adj, graph._node
+    directed = graph.is_directed()
+    reverse = graph._pred if directed else adjacency
+    try:
+        for source, target, key, attrs in records:
+            for node in (source, target):
+                if node not in nodes:
+                    if node is None:
+                        raise ValueError("None cannot be a node")
+                    nodes[node] = {}
+                    adjacency[node] = {}
+                    if directed:
+                        reverse[node] = {}
+            keys = adjacency[source].get(target)
+            if keys is None:
+                key = 0 if key is None else key
+                data = {}
+                data.update(attrs)
+                keys = {key: data}
+                adjacency[source][target] = keys
+                reverse[target][source] = keys
+            else:
+                if key is None:
+                    key = len(keys)
+                    while key in keys:
+                        key += 1
+                data = keys.get(key)
+                if data is None:
+                    data = {}
+                    keys[key] = data
+                data.update(attrs)
+    finally:
+        # NetworkX 3.x caches backend conversions. Earlier versions have none.
+        cache = getattr(graph, "__networkx_cache__", None)
+        if cache is not None:
+            cache.clear()
+
+
 @require(lambda G: G is not None, "G must not be None")
 @require(lambda G: isinstance(G, nx.Graph), "G must be a NetworkX graph")
 @ensure(lambda result: isinstance(result, str), "result must be a string")

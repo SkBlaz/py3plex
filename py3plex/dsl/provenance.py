@@ -94,6 +94,7 @@ def network_fingerprint(network: Any, *, counts=None) -> Dict[str, Any]:
     
     Args:
         network: Multilayer network object
+        counts: Optional (nodes, edges[, layer IDs]) execution snapshot.
         
     Returns:
         Dictionary with node_count, edge_count, layer_count, layers (list)
@@ -123,7 +124,11 @@ def network_fingerprint(network: Any, *, counts=None) -> Dict[str, Any]:
             fingerprint["edge_count"] = network.core_network.number_of_edges()
         
         # Get layers
-        if hasattr(network, "layers"):
+        if counts is not None and len(counts) > 2:
+            layers = [str(layer) for layer in counts[2]]
+            fingerprint["layers"] = sorted(layers)
+            fingerprint["layer_count"] = len(layers)
+        elif hasattr(network, "layers"):
             layers = [str(layer) for layer in network.layers]
             fingerprint["layers"] = sorted(layers)
             fingerprint["layer_count"] = len(layers)

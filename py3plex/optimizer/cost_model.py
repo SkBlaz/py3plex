@@ -48,19 +48,28 @@ class NetworkStats:
     density: float = 0.0
 
     @classmethod
-    def from_network(cls, network: Any) -> "NetworkStats":
-        """Extract statistics from a ``multi_layer_network`` instance."""
+    def from_network(
+        cls, network: Any, *, counts: tuple[Any, ...] | None = None
+    ) -> NetworkStats:
+        """Extract statistics, optionally sharing an execution count snapshot.
+
+        Args:
+            network: Source network.
+            counts: Optional (nodes, edges[, layer IDs]) snapshot.
+        """
         try:
             nodes = list(network.get_nodes())
             from py3plex.core.multinet import multi_layer_network
             from collections import Counter
 
-            if type(network) is multi_layer_network and network.network_type == "multilayer":
+            if counts is not None:
+                edge_count = counts[1]
+            elif type(network) is multi_layer_network and network.network_type == "multilayer":
                 edge_count = network.core_network.number_of_edges()
             else:
                 edge_count = sum(1 for _ in network.get_edges())
-            layers = list(network.layers)
-            node_count = len(nodes)
+            layers = list(counts[2]) if counts is not None and len(counts) > 2 else list(network.layers)
+            node_count = counts[0] if counts is not None else len(nodes)
             layer_count = max(len(layers), 1)
             avg_degree = (2 * edge_count / node_count) if node_count > 0 else 0.0
 

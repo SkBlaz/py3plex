@@ -34,7 +34,7 @@ from pathlib import Path
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
 
-from ..ast import ComputeItem, Query, SelectStmt, Target, ast_from_json, ast_to_json
+from ..ast import Query, SelectStmt, Target, ast_from_json, ast_to_json
 from ..executor import execute_ast
 from ..result import QueryResult
 from .types import Type, infer_type, type_check, TypeCheckError
@@ -295,9 +295,22 @@ class GraphProgram:
         cache_key = None
         use_cache = seed is not None and cache_policy != "disabled"
         if use_cache and cache_policy == "auto":
-            # Content hashing costs more than recomputing an ordinary degree query.
-            plain_degree = SelectStmt(target=Target.NODES, compute=[ComputeItem(name="degree")])
-            use_cache = self.canonical_ast.select != plain_degree
+            # Filtering, aliases and ordering do not make degree expensive
+            # enough to justify a content hash. Explicit caching remains safe
+            # for direct graph/attribute edits because it hashes all content.
+            select = self.canonical_ast.select
+            cheap_degree = (
+                select is not None
+                and select.target == Target.NODES
+                and bool(select.compute)
+                and all(item.name == "degree" and not item.uncertainty
+                        and not item.approx for item in select.compute)
+                and select.uq_config is None
+                and select.auto_community_config is None
+                and select.sensitivity_spec is None
+                and select.embedding_spec is None
+            )
+            use_cache = not cheap_degree
         if use_cache:
             from .cache import (
                 get_global_cache,
