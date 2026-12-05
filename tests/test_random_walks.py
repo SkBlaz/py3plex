@@ -576,5 +576,60 @@ class TestLegacyCompatibility:
             walk = general_random_walk(G, 0, iterations=10)
 
 
+@pytest.mark.parametrize("graph_type", [nx.MultiGraph, nx.MultiDiGraph])
+@pytest.mark.parametrize("walker", [basic_random_walk, node2vec_walk])
+@pytest.mark.parametrize("weighted", [True, False])
+def test_parallel_edge_transition_probabilities(monkeypatch, graph_type, walker, weighted):
+    class RecordingRng:
+        def choice(self, count, p):
+            assert count == 2
+            assert p == pytest.approx([0.875, 0.125] if weighted else [0.5, 0.5])
+            return 0
+
+    monkeypatch.setattr("py3plex.algorithms.general.walkers.get_rng", lambda seed: RecordingRng())
+    graph = graph_type()
+    graph.add_edge("S", "B", key="weight", weight=2)
+    graph.add_edge("S", "B", key="other", weight=5)
+    graph.add_edge("S", "C")  # missing weight defaults to one
+
+    assert walker(graph, "S", 1, weighted=weighted) == ["S", "B"]
+
+
+@pytest.mark.parametrize("graph_type", [nx.Graph, nx.DiGraph, nx.MultiGraph, nx.MultiDiGraph])
+@pytest.mark.parametrize("weighted", [True, False])
+def test_node2vec_second_step_probabilities(monkeypatch, graph_type, weighted):
+    calls = []
+
+    class RecordingRng:
+        def choice(self, count, p):
+            calls.append(p.copy())
+            return 0
+
+    monkeypatch.setattr("py3plex.algorithms.general.walkers.get_rng", lambda seed: RecordingRng())
+    graph = graph_type()
+    graph.add_edge("t", "v", weight=8)
+    graph.add_edge("t", "x", weight=1)
+    if graph.is_directed():
+        graph.add_edge("v", "t", weight=8)
+    graph.add_edge("v", "x", weight=4)
+    graph.add_edge("v", "y", weight=8)
+    if graph.is_multigraph():
+        graph["t"]["v"][0]["weight"] = 2
+        graph.add_edge("t", "v", key="weight", weight=5)
+        graph.add_edge("t", "v")  # missing weight defaults to one
+        if graph.is_directed():
+            graph["v"]["t"][0]["weight"] = 2
+            graph.add_edge("v", "t", key="weight", weight=5)
+            graph.add_edge("v", "t")
+        graph["v"]["x"][0]["weight"] = 3
+        graph.add_edge("v", "x")
+        graph["v"]["y"][0]["weight"] = 6
+        graph.add_edge("v", "y", weight=2)
+
+    assert node2vec_walk(graph, "t", 2, p=2, q=4, weighted=weighted) == ["t", "v", "t"]
+    assert calls[0] == pytest.approx([8 / 9, 1 / 9] if weighted else [0.5, 0.5])
+    assert calls[1] == pytest.approx([0.4, 0.4, 0.2] if weighted else [2 / 7, 4 / 7, 1 / 7])
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
