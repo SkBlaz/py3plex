@@ -359,6 +359,50 @@ def test_louvain_candidates_do_not_call_full_scorer(monkeypatch):
     assert module.louvain_multilayer(net, random_state=0, max_iter=1) == expected
 
 
+def test_head_louvain_rounding_behavior_is_not_full_rescoring():
+    """Lock HEAD's existing default, rather than claiming historical parity."""
+    from py3plex.algorithms.community_detection.multilayer_modularity import (
+        louvain_multilayer,
+        multilayer_modularity,
+    )
+
+    net = multi_layer_network(directed=False, verbose=False)
+    net.add_edges(
+        [[str(i), "L", str(j), "L", 0.3]
+         for i in range(3) for j in range(i, 3)],
+        input_type="list",
+    )
+    nodes = list(net.get_nodes())
+    matrix = net.get_supra_adjacency_matrix().toarray()
+    assignment = dict(zip(nodes, range(len(nodes))))
+    np.random.seed(0)
+    # Historical full-rescoring move order, using the *same HEAD objective*
+    # as the local default. Only the candidate evaluation strategy differs.
+    for index in np.random.permutation(len(nodes)):
+        node = nodes[index]
+        current = assignment[node]
+        neighbors = {other for j, other in enumerate(nodes) if matrix[index, j] > 0}
+        neighbors.update(other for other in nodes
+                         if other[0] == node[0] and other[1] != node[1])
+        candidates = {assignment[other] for other in neighbors}
+        candidates.discard(current)
+        if not candidates:
+            continue
+        best, best_score = current, multilayer_modularity(net, assignment)
+        for candidate in candidates:
+            assignment[node] = candidate
+            score = multilayer_modularity(net, assignment)
+            if score > best_score:
+                best, best_score = candidate, score
+        assignment[node] = best
+    mapping = {old: new for new, old in enumerate(sorted(set(assignment.values())))}
+    rescored = {node: mapping[group] for node, group in assignment.items()}
+    local = louvain_multilayer(net, random_state=0, max_iter=1)
+    assert local == {("0", "L"): 0, ("1", "L"): 0, ("2", "L"): 0}
+    assert rescored == {("0", "L"): 0, ("1", "L"): 1, ("2", "L"): 0}
+    assert local != rescored
+
+
 def test_explicit_cache_identity_includes_all_direct_edits_and_context(monkeypatch):
     from py3plex.dsl import Param
     from py3plex.dsl.program.cache import ProgramCache

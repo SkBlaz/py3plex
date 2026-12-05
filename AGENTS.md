@@ -7768,7 +7768,12 @@ Automatic GraphProgram caching bypasses cheap degree variants; explicit
 NetworkX full-result export and multiedge insertion specialize only standard
 storage, retaining custom graph/factory hooks through fallback paths.
 Louvain's existing local arithmetic is retained: it is not bit-equivalent to
-subtracting two complete modularity scores.
+subtracting two complete modularity scores. The Louvain routine and replica-order
+helper remain source-identical to the required clean HEAD baseline; this change
+does not introduce local scoring or change its defaults. The rounding regression
+in `tests/test_performance_parity.py` demonstrates that historical full-rescoring
+moves can choose a different partition even using the same objective. Reports
+and feedback specifications are generated local artifacts, excluded from Git.
 
 ### Network Size Recommendations
 

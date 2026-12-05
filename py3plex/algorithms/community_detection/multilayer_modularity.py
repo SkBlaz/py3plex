@@ -20,9 +20,6 @@ def _supra_replica_order(network):
     """Return replica IDs in the order of the already-built supra matrix."""
     if network.network_type == "multiplex":
         return list(network.node_order_in_matrix)
-    from py3plex.core.multinet import multi_layer_network
-    if type(network) is multi_layer_network:
-        return list(network.core_network)
     return list(network.get_nodes())
 
 
@@ -363,11 +360,9 @@ def louvain_multilayer(
             volume = volumes[layer]
             penalty = 2 * resolutions[layer] * degree[u] / mass[layer] if mass[layer] > 0 else 0
             best, best_gain = current, 0.0
-            current_weight = weights[current]
-            current_volume = volume[current]
             for candidate in candidates:
-                observed = weights[candidate] - current_weight
-                expected = penalty * (volume[candidate] - current_volume + degree[u])
+                observed = weights[candidate] - weights[current]
+                expected = penalty * (volume[candidate] - volume[current] + degree[u])
                 gain = (observed - expected) / total
                 if gain > best_gain:
                     best, best_gain = candidate, gain
