@@ -45,6 +45,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+docs = [
+    "sphinx>=7,<9",
+    "sphinx-rtd-theme>=3,<4",
+    "myst-parser>=3,<6",
+    "sphinx-copybutton>=0.5,<1",
+    "sphinx-autodoc-typehints>=2,<3.6",
+]
 dev = [
     "pytest>=7.0,<9",
     "tomli>=1.1.0; python_version < '3.11'",  # TOML metadata checks on Python 3.8-3.10

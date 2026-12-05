@@ -1837,7 +1837,7 @@ The py3plex DSL extends beyond network queries to support declarative dynamics
 simulation on multilayer networks. This section demonstrates how to use the
 dynamics DSL for epidemic modeling and other dynamical processes.
 
-For detailed documentation and formalism, see `advanced queries documentation <../how-to/query_zoo.html>`_.
+For more query examples, see :doc:`../how-to/query_zoo`.
 
 Quickstart
 ~~~~~~~~~~~
@@ -1992,7 +1992,7 @@ Further Reading
 
 For mathematical formalism and detailed documentation:
 
-- `advanced queries documentation <../how-to/query_zoo.html>`_ - Complete dynamics DSL guide with formalism
+- :doc:`../how-to/simulate_dynamics` - Dynamics simulation guide
 - ``examples/network_analysis/example_dsl_dynamics.py`` - Comprehensive dynamics examples
 - ``examples/advanced/example_dynamics_core.py`` - Core dynamics classes (OOP-style)
 - :doc:`../sir_epidemic_simulator` - SIR multiplex simulator documentation

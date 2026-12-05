@@ -1468,5 +1468,5 @@ Next Steps
 - :doc:`deployment/performance_scalability` - Optimize for large networks
 - :doc:`tutorials/csv_loading` - Load data from CSV
 
-For more examples, see the `visualization examples <https://github.com/SkBlaz/py3plex/tree/main/examples>`_ 
+For more examples, see the `visualization examples <https://github.com/SkBlaz/py3plex/tree/master/examples/visualization>`_
 in the GitHub repository.

@@ -15,58 +15,30 @@ Py3plex: Multilayer Network Analysis
 
 ----
 
-py3plex provides scalable analysis and visualization of multilayer and multiplex networks in Python.
+py3plex analyzes and visualizes multilayer and multiplex networks in Python.
 
 **Key features at a glance:**
 
 * Multiplex and multilayer network structures
-* **SQL-like DSL for network queries** — first-class feature
-* 17+ multilayer statistics and centrality measures
+* SQL-like queries and a chainable Python query builder
+* Multilayer statistics and centrality measures
 * Community detection (Louvain, Infomap, multilayer modularity)
 * Random walk algorithms (Node2Vec, DeepWalk) for embeddings
-* Publication-ready visualizations
-* High-performance I/O with Arrow/Parquet support
-* Full NetworkX compatibility
+* Layer-aware visualizations
+* Arrow/Parquet input and output
+* NetworkX graph conversion
 
 .. admonition:: DSL: Query Networks Like SQL
    :class: dsl-example
 
-   The py3plex DSL lets you query networks using intuitive SQL-like syntax or a type-safe Python builder API. Both return the same results; pick the style that fits your workflow.
-
-   .. code-block:: python
-
-       from py3plex.dsl import execute_query, Q, L
-
-       # String DSL: Simple and readable
-       result = execute_query(network, 
-           'SELECT nodes WHERE layer="social" AND degree > 5 '
-           'COMPUTE betweenness_centrality'
-       )
-
-       # Builder API: Type-safe with autocompletion
-       result = (
-           Q.nodes()
-            .from_layers(L["social"])
-            .where(degree__gt=5)
-            .compute("betweenness_centrality")
-            .order_by("-betweenness_centrality")
-            .limit(10)
-            .execute(network)
-       )
-
-   The DSL is **perfect for**:
-   
-   * Interactive network exploration
-   * Rapid prototyping
-   * Educational purposes
-   * Production pipelines
-
-   See the complete :doc:`user_guide/dsl` guide for all features!
+   Use SQL-like strings for simple queries or the fluent builder for grouping,
+   uncertainty, and temporal analysis. Start with the runnable query below;
+   see :doc:`user_guide/dsl` for the complete guide.
 
 Quickstart
 ==========
 
-Get started in three steps: install, build a tiny multilayer network, and inspect it.
+Install py3plex, load a built-in dataset, and query high-degree node replicas.
 
 Step 1 — Install
 
@@ -74,30 +46,22 @@ Step 1 — Install
 
     pip install py3plex
 
-Step 2 — Create a multilayer network
+Step 2 — Load and query
 
 .. code-block:: python
 
-    from py3plex.core import multinet
+    from py3plex.datasets import load_aarhus_cs
+    from py3plex.dsl import Q
 
-    network = multinet.multi_layer_network()
-    network.add_edges([
-        ['Alice', 'friends', 'Bob', 'friends', 1],
-        ['Bob', 'friends', 'Carol', 'friends', 1],
-        ['Alice', 'colleagues', 'Bob', 'colleagues', 1],
-    ], input_type="list")
+    network = load_aarhus_cs()
+    result = (Q.nodes().where(degree__gt=5)
+              .compute("degree_centrality").execute(network))
+    print(result)
+    print(result.to_pandas()[["id", "layer", "degree_centrality"]].head())
 
-    network.basic_stats()
-    network.visualize_network(show=True)
-
-Expected output
-
-.. code-block:: text
-
-    Number of nodes: 6
-    Number of edges: 3
-
-Counts reflect per-layer node identities (Alice/Bob/Carol each appear in two layers). Your totals will differ if you change the edge list. The visualization opens in a Matplotlib window and colors nodes by layer.
+Degree is aggregate degree across layer connections. Each row identifies a
+node replica (physical node ID plus layer), not a distinct physical node.
+Continue with :doc:`getting_started/tutorial_10min`.
 
 Start Here
 ==========
@@ -113,7 +77,8 @@ Start Here
 Documentation Structure
 =======================
 
-This documentation follows the `Diátaxis <https://diataxis.fr/>`_ framework with 7 top-level sections. Use the outline below to jump directly to the content type you need—tutorials for learning, how-to guides for tasks, explanations for concepts, and reference for precise details.
+Use tutorials to learn, how-to guides to complete a task, concepts to understand
+the network model, and reference pages to look up API details.
 
 Part I: Overview
 ----------------
@@ -144,6 +109,16 @@ Step-by-step tutorials for beginners. Start here if you're new to py3plex.
    getting_started/installation
    getting_started/tutorial_10min
    getting_started/common_issues
+   tutorials/csv_loading
+   tutorials/community_detection
+   tutorials/multilayer_centrality
+   tutorials/explainable_centrality
+   tutorials/multilayer_modularity
+   tutorials/network_decomposition
+   tutorials/incidence_gadget_encoding
+   tutorials/meta_flow_report
+   tutorials/cli_usage
+   tutorials/docker_usage
 
 ----
 
@@ -169,6 +144,9 @@ Task-oriented guides answering "How do I...?" questions.
    how-to/query_with_patterns
    how-to/build_pipelines
    how-to/reproduce_workflows
+   how-to/uncertainty_analysis
+   how-to/graph_programs
+   how-to/compat_conversions
 
 ----
 
@@ -205,6 +183,9 @@ Complete reference documentation for APIs and DSL syntax.
    reference/uncertainty_first_statistics
    reference/api_index
    reference/configuration
+   reference/compat
+   reference/citation_and_acknowledgements
+   reference/acknowledgements
 
 ----
 
@@ -217,7 +198,17 @@ Complete working examples, analysis recipes, and embedding workflows.
    :maxdepth: 2
    :caption: Examples, Recipes & Embeddings
 
+   examples/part_intro
    examples/index
+   user_guide/part_intro
+   user_guide/dsl
+   user_guide/networks
+   user_guide/graph_ops
+   user_guide/io_and_formats
+   user_guide/community_detection
+   user_guide/multilayer_dynamics
+   user_guide/statistics
+   user_guide/visualization
    user_guide/random_walks_embeddings
    user_guide/recipes_and_workflows
    user_guide/case_studies
@@ -251,9 +242,14 @@ Additional Sections
 
    deployment/part_intro
    deployment/cli_and_docker
+   deployment/cli_usage
    deployment/performance_scalability
    gui/part_intro
    gui/gui_user_guide
+   gui/gui_architecture
+   gui/gui_api_reference
+   gui/gui_deployment
+   gui/gui_testing
 
 .. toctree::
    :maxdepth: 1
@@ -262,6 +258,38 @@ Additional Sections
    dev/part_intro
    dev/development_guide
    dev/code_architecture
+   dev/contributing
+   dev/repo_layout
+   dev/flaky_tests_guide
+
+.. toctree::
+   :maxdepth: 1
+   :hidden:
+   :caption: Additional & Legacy Guides
+
+   advanced_multilayer_metrics
+   algorithm_guide
+   architecture
+   basic_usage_analysis
+   basic_usage_analysis_multiplex
+   citation
+   acknowledgements
+   contributing
+   core
+   dependencies_guide
+   development
+   io_serialization
+   multilayer_centrality_matrix_functions
+   multilayer_concepts
+   networkx_interop
+   plugin_system
+   r_interop
+   ricci_curvature
+   ricci_visualization
+   sir_epidemic_simulator
+   statistical_comparison
+   supra
+   visualization_guide
 
 Citation
 ========

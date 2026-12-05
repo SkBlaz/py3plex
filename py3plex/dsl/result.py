@@ -5,8 +5,11 @@ and includes metadata about the query execution.
 """
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union, Tuple
 import json
+
+if TYPE_CHECKING:
+    import numpy as np
 
 
 # Tolerance for matching quantile keys when finding CI bounds

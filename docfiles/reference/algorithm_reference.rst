@@ -21,6 +21,8 @@ The algorithms in py3plex are organized into these main categories:
 7. :ref:`benchmark-utilities` - Testing and evaluation
 
 
+.. _community-detection-algorithms:
+
 Community Detection Algorithms
 -------------------------------
 
@@ -28,6 +30,8 @@ Community Detection Algorithms
 
 These algorithms identify groups of densely connected nodes (communities) in multilayer networks.
 
+
+.. _louvain-algorithm:
 
 Louvain Algorithm
 ~~~~~~~~~~~~~~~~~
@@ -118,6 +122,8 @@ Infomap Algorithm
   - :ref:`louvain-algorithm` (faster alternative, no external dependencies)
 
 
+.. _multilayer-louvain:
+
 Multilayer Louvain
 ~~~~~~~~~~~~~~~~~~
 
@@ -179,6 +185,9 @@ Multilayer Louvain
   - :ref:`leiden-multilayer` (alternative optimizer)
 
 
+.. _leiden-algorithm:
+.. _leiden-multilayer:
+
 Leiden Algorithm
 ~~~~~~~~~~~~~~~~
 
@@ -233,6 +242,8 @@ Community Measures
 **Related algorithms:** All community detection algorithms above
 
 
+.. _community-ranking:
+
 Community Ranking
 ~~~~~~~~~~~~~~~~~
 
@@ -265,6 +276,8 @@ Multilayer Benchmarks
 **Related algorithms:** All community detection algorithms
 
 
+.. _centrality-measures-algorithms:
+
 Centrality Measures
 -------------------
 
@@ -273,6 +286,8 @@ Centrality Measures
 These algorithms measure the importance or influence of nodes in multilayer networks.
 
 **New in version 1.0:** Centrality measures now support **first-class uncertainty quantification** via the ``uncertainty`` parameter. See :doc:`../tutorials/multilayer_centrality` for details.
+
+.. _centrality-all:
 
 MultilayerCentrality Class
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -574,6 +589,8 @@ Path-Based Measures
   - :ref:`centrality-all` (batch computation)
 
 
+.. _hubs-authorities:
+
 Hubs and Authorities (HITS)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -594,6 +611,8 @@ Utility Functions
 
 **Purpose:** Batch computation of multiple centrality measures
 
+
+.. _versatility-centrality:
 
 Versatility Centrality
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -719,12 +738,16 @@ MultiXRank
   - PageRank in :ref:`centrality-measures-algorithms`
 
 
+.. _network-statistics-algorithms:
+
 Network Statistics
 ------------------
 
 **Module:** ``py3plex.algorithms.statistics``
 
 These algorithms compute various statistical properties of multilayer networks.
+
+.. _multilayer-statistics:
 
 Multilayer Statistics
 ~~~~~~~~~~~~~~~~~~~~~
@@ -766,6 +789,8 @@ Multilayer Statistics (Detailed)
 
 See the full section above for complete details on multilayer statistics functions.
 
+.. _basic-statistics:
+
 Basic Statistics
 ~~~~~~~~~~~~~~~~
 
@@ -783,6 +808,8 @@ Basic Statistics
 **Related algorithms:**
   - :ref:`multilayer-statistics` (advanced measures)
 
+
+.. _topology-measures:
 
 Topology Analysis
 ~~~~~~~~~~~~~~~~~
@@ -857,11 +884,15 @@ Functions for testing and fitting power law distributions in networks.
   - :ref:`basic-statistics` (degree distributions)
 
 
+.. _node-ranking-classification:
+
 Node Ranking & Classification
 ------------------------------
 
 **Module:** ``py3plex.algorithms.node_ranking`` and ``py3plex.algorithms.network_classification``
 
+
+.. _node-ranking-algorithms:
 
 Node Ranking
 ~~~~~~~~~~~~
@@ -886,6 +917,8 @@ Node Ranking
   - :ref:`label-propagation` (classification)
 
 
+.. _label-propagation:
+
 Label Propagation
 ~~~~~~~~~~~~~~~~~
 
@@ -909,6 +942,8 @@ Label Propagation
   - Label propagation in :ref:`community-detection-algorithms`
 
 
+.. _ppr-algorithm:
+
 Personalized PageRank (PPR)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -929,11 +964,15 @@ Personalized PageRank (PPR)
   - PageRank in :ref:`node-ranking-algorithms`
 
 
+.. _random-walks-embeddings:
+
 Random Walks & Embeddings
 --------------------------
 
 **Module:** ``py3plex.algorithms.general`` and ``py3plex.wrappers``
 
+
+.. _random-walk-primitives:
 
 Random Walk Primitives
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -957,6 +996,8 @@ Random Walk Primitives
   - :ref:`deepwalk-embedding` (uses these walks)
 
 
+.. _node2vec-embedding:
+
 Node2Vec Embedding
 ~~~~~~~~~~~~~~~~~~
 
@@ -977,6 +1018,8 @@ Returns an ``EmbeddingResult`` containing a matrix and its replica IDs.
   - :ref:`deepwalk-embedding` (special case with p=1, q=1)
   - :ref:`random-walk-primitives` (underlying walks)
 
+
+.. _deepwalk-embedding:
 
 DeepWalk Embedding
 ~~~~~~~~~~~~~~~~~~
@@ -1008,11 +1051,15 @@ Entanglement Analysis
   - :ref:`versatility-centrality` (similar cross-layer analysis)
 
 
+.. _visualization-algorithms:
+
 Visualization Algorithms
 ------------------------
 
 **Module:** ``py3plex.visualization``
 
+
+.. _layout-algorithms:
 
 Layout Algorithms
 ~~~~~~~~~~~~~~~~~
@@ -1032,6 +1079,8 @@ Layout Algorithms
 **Related algorithms:**
   - :ref:`multilayer-visualization` (uses these layouts)
 
+
+.. _multilayer-visualization:
 
 Multilayer Visualization
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1090,6 +1139,8 @@ Functions for visualizing node embeddings in 2D/3D space.
   - :ref:`node2vec-embedding`
   - :ref:`deepwalk-embedding`
 
+
+.. _benchmark-utilities:
 
 Benchmark & Utilities
 ---------------------
