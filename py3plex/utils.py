@@ -12,30 +12,38 @@ from pathlib import Path
 from typing import Any, Callable, Optional, Union
 
 import numpy as np
+from py3plex.core.types import FunctionContractFactory, _Function
 
 # Configuration for dataset path search
 MAX_UPWARD_SEARCH_LEVELS = 4  # Check current dir + 3 parent levels
 
 # Optional formal verification support
 try:
-    from icontract import ensure, require
+    from icontract import ensure as _icontract_ensure, require as _icontract_require
 
     ICONTRACT_AVAILABLE = True
 except ImportError:
     # Create no-op decorators when icontract is not available
-    def require(*args, **kwargs):
-        def decorator(func):
+    def _require(*args: object, **kwargs: object) -> Callable[[_Function], _Function]:
+        def decorator(func: _Function) -> _Function:
             return func
 
         return decorator
 
-    def ensure(*args, **kwargs):
-        def decorator(func):
+    def _ensure(*args: object, **kwargs: object) -> Callable[[_Function], _Function]:
+        def decorator(func: _Function) -> _Function:
             return func
 
         return decorator
 
     ICONTRACT_AVAILABLE = False
+
+if ICONTRACT_AVAILABLE:
+    require: FunctionContractFactory = _icontract_require
+    ensure: FunctionContractFactory = _icontract_ensure
+else:
+    require = _require
+    ensure = _ensure
 
 
 @ensure(

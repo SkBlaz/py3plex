@@ -14,34 +14,49 @@ Authors: py3plex contributors
 Date: 2025
 """
 
-from typing import Any, Dict, Optional, Tuple, Union
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Callable, Dict, Hashable, Optional, Tuple, TypeVar, Union
 
 import networkx as nx
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import eigsh
 from scipy.stats import pearsonr
+from py3plex.core.types import FunctionContractFactory, NodeReplica
+
+if TYPE_CHECKING:
+    from py3plex.core.multinet import multi_layer_network
+
+_Function = TypeVar("_Function", bound=Callable[..., Any])
 
 # Optional formal verification support
 try:
-    from icontract import ensure, require
+    from icontract import ensure as _icontract_ensure, require as _icontract_require
 
     ICONTRACT_AVAILABLE = True
 except ImportError:
     # Create no-op decorators when icontract is not available
-    def require(*args, **kwargs):
-        def decorator(func):
+    def _require(*args: object, **kwargs: object) -> Callable[[_Function], _Function]:
+        def decorator(func: _Function) -> _Function:
             return func
 
         return decorator
 
-    def ensure(*args, **kwargs):
-        def decorator(func):
+    def _ensure(*args: object, **kwargs: object) -> Callable[[_Function], _Function]:
+        def decorator(func: _Function) -> _Function:
             return func
 
         return decorator
 
     ICONTRACT_AVAILABLE = False
+
+if ICONTRACT_AVAILABLE:
+    require: FunctionContractFactory = _icontract_require
+    ensure: FunctionContractFactory = _icontract_ensure
+else:
+    require = _require
+    ensure = _ensure
 
 
 @require(lambda network: network is not None, "network must not be None")
@@ -54,7 +69,7 @@ except ImportError:
 )
 @ensure(lambda result: 0.0 <= result <= 1.0, "density must be between 0 and 1")
 @ensure(lambda result: not np.isnan(result), "density must not be NaN")
-def layer_density(network: Any, layer: str) -> float:
+def layer_density(network: multi_layer_network[NodeReplica], layer: str) -> float:
     """
     Calculate layer density (ρₐ).
 
@@ -117,7 +132,7 @@ def layer_density(network: Any, layer: str) -> float:
 )
 @ensure(lambda result: result >= 0.0, "coupling strength must be non-negative")
 @ensure(lambda result: not np.isnan(result), "coupling strength must not be NaN")
-def inter_layer_coupling_strength(network: Any, layer_i: str, layer_j: str) -> float:
+def inter_layer_coupling_strength(network: multi_layer_network[NodeReplica], layer_i: str, layer_j: str) -> float:
     """
     Calculate inter-layer coupling strength (C^αβ).
 
@@ -177,7 +192,7 @@ def inter_layer_coupling_strength(network: Any, layer_i: str, layer_j: str) -> f
 @require(lambda node: node is not None, "node must not be None")
 @ensure(lambda result: 0.0 <= result <= 1.0, "activity must be between 0 and 1")
 @ensure(lambda result: not np.isnan(result), "activity must not be NaN")
-def node_activity(network: Any, node: Any) -> float:
+def node_activity(network: multi_layer_network[NodeReplica], node: Hashable) -> float:
     """
     Calculate node activity (aᵢ).
 
@@ -229,7 +244,7 @@ def node_activity(network: Any, node: Any) -> float:
     return float(len(active_layers) / len(all_layers))
 
 
-def degree_vector(network: Any, node: Any, weighted: bool = False) -> Dict[str, float]:
+def degree_vector(network: multi_layer_network[NodeReplica], node: Hashable, weighted: bool = False) -> Dict[Hashable, float]:
     """
     Calculate degree vector (kᵢ).
 
@@ -281,7 +296,7 @@ def degree_vector(network: Any, node: Any, weighted: bool = False) -> Dict[str, 
     return degrees
 
 
-def inter_layer_degree_correlation(network: Any, layer_i: str, layer_j: str) -> float:
+def inter_layer_degree_correlation(network: multi_layer_network[NodeReplica], layer_i: str, layer_j: str) -> float:
     """
     Calculate inter-layer degree correlation (r^αβ).
 
@@ -341,7 +356,7 @@ def inter_layer_degree_correlation(network: Any, layer_i: str, layer_j: str) -> 
     return float(correlation)
 
 
-def edge_overlap(network: Any, layer_i: str, layer_j: str) -> float:
+def edge_overlap(network: multi_layer_network[NodeReplica], layer_i: str, layer_j: str) -> float:
     """
     Calculate edge overlap (ω^αβ).
 
@@ -395,7 +410,7 @@ def edge_overlap(network: Any, layer_i: str, layer_j: str) -> float:
 
 
 def layer_similarity(
-    network: Any, layer_i: str, layer_j: str, method: str = "cosine"
+    network: multi_layer_network[NodeReplica], layer_i: str, layer_j: str, method: str = "cosine"
 ) -> float:
     """
     Calculate layer similarity (S^αβ).
@@ -475,7 +490,7 @@ def layer_similarity(
 
 
 def multilayer_clustering_coefficient(
-    network: Any, node: Optional[Any] = None
+    network: multi_layer_network[NodeReplica], node: Optional[Hashable] = None
 ) -> Union[float, Dict[Any, float]]:
     """
     Calculate multilayer clustering coefficient (Cᴹ).
@@ -595,7 +610,7 @@ def multilayer_clustering_coefficient(
 
 
 def versatility_centrality(
-    network: Any,
+    network: multi_layer_network[NodeReplica],
     centrality_type: str = "degree",
     alpha: Optional[Dict[str, float]] = None,
 ) -> Dict[Any, float]:
@@ -691,7 +706,7 @@ def versatility_centrality(
 
 
 def interdependence(
-    network: Any, sample_size: int = 100, seed: Optional[int] = None
+    network: multi_layer_network[NodeReplica], sample_size: int = 100, seed: Optional[int] = None
 ) -> float:
     """
     Calculate interdependence (λ).
@@ -816,7 +831,7 @@ def interdependence(
     return float(avg_multiplex / avg_layers)
 
 
-def supra_laplacian_spectrum(network: Any, k: int = 10) -> np.ndarray:
+def supra_laplacian_spectrum(network: multi_layer_network[NodeReplica], k: int = 10) -> np.ndarray:
     """
     Calculate supra-Laplacian spectrum (Λ).
 
@@ -867,7 +882,7 @@ def supra_laplacian_spectrum(network: Any, k: int = 10) -> np.ndarray:
     return np.linalg.eigvalsh(np.diag(degrees) - dense)[:k]
 
 
-def algebraic_connectivity(network: Any) -> float:
+def algebraic_connectivity(network: multi_layer_network[NodeReplica]) -> float:
     """
     Calculate algebraic connectivity (λ₂).
 
@@ -902,7 +917,7 @@ def algebraic_connectivity(network: Any) -> float:
     return float(spectrum[1])
 
 
-def inter_layer_assortativity(network: Any, layer_i: str, layer_j: str) -> float:
+def inter_layer_assortativity(network: multi_layer_network[NodeReplica], layer_i: str, layer_j: str) -> float:
     """
     Calculate inter-layer assortativity (rᴵ).
 
@@ -934,7 +949,7 @@ def inter_layer_assortativity(network: Any, layer_i: str, layer_j: str) -> float
     return inter_layer_degree_correlation(network, layer_i, layer_j)
 
 
-def entropy_of_multiplexity(network: Any) -> float:
+def entropy_of_multiplexity(network: multi_layer_network[NodeReplica]) -> float:
     """
     Calculate entropy of multiplexity (Hₘ).
 
@@ -990,7 +1005,7 @@ def entropy_of_multiplexity(network: Any) -> float:
     return float(entropy)
 
 
-def multilayer_motif_frequency(network: Any, motif_size: int = 3) -> Dict[str, float]:
+def multilayer_motif_frequency(network: multi_layer_network[NodeReplica], motif_size: int = 3) -> Dict[str, float]:
     """
     Calculate multilayer motif frequency (fₘ).
 
@@ -1076,7 +1091,7 @@ def multilayer_motif_frequency(network: Any, motif_size: int = 3) -> Dict[str, f
 
 
 def resilience(
-    network: Any,
+    network: multi_layer_network[NodeReplica],
     perturbation_type: str = "layer_removal",
     perturbation_param: Union[str, float] = None,
     seed: Optional[int] = None,
@@ -1183,7 +1198,7 @@ def resilience(
 
 
 def multiplex_betweenness_centrality(
-    network: Any, normalized: bool = True, weight: Optional[str] = None
+    network: multi_layer_network[NodeReplica], normalized: bool = True, weight: Optional[str] = None
 ) -> Dict[Tuple[Any, Any], float]:
     """
     Calculate multiplex betweenness centrality.
@@ -1220,7 +1235,7 @@ def multiplex_betweenness_centrality(
 
 
 def multiplex_closeness_centrality(
-    network: Any, normalized: bool = True, weight: Optional[str] = None,
+    network: multi_layer_network[NodeReplica], normalized: bool = True, weight: Optional[str] = None,
     variant: str = "standard"
 ) -> Dict[Tuple[Any, Any], float]:
     """
@@ -1294,7 +1309,7 @@ def multiplex_closeness_centrality(
 
 
 def community_participation_coefficient(
-    network: Any, communities: Dict[Tuple[Any, Any], int], node: Any
+    network: multi_layer_network[NodeReplica], communities: Dict[NodeReplica, int], node: Hashable
 ) -> float:
     """
     Calculate participation coefficient for a node across community structure.
@@ -1354,7 +1369,7 @@ def community_participation_coefficient(
 
 
 def community_participation_entropy(
-    network: Any, communities: Dict[Tuple[Any, Any], int], node: Any
+    network: multi_layer_network[NodeReplica], communities: Dict[NodeReplica, int], node: Hashable
 ) -> float:
     """
     Calculate participation entropy for a node across community structure.
@@ -1413,7 +1428,7 @@ def community_participation_entropy(
 
 
 def layer_redundancy_coefficient(
-    network: Any, layer_i: str, layer_j: str
+    network: multi_layer_network[NodeReplica], layer_i: str, layer_j: str
 ) -> float:
     """
     Calculate layer redundancy coefficient.
@@ -1467,7 +1482,7 @@ def layer_redundancy_coefficient(
 
 
 def unique_redundant_edges(
-    network: Any, layer_i: str, layer_j: str
+    network: multi_layer_network[NodeReplica], layer_i: str, layer_j: str
 ) -> Tuple[int, int]:
     """
     Count unique and redundant edges between two layers.
@@ -1508,7 +1523,7 @@ def unique_redundant_edges(
 
 
 def multiplex_rich_club_coefficient(
-    network: Any, k: int, normalized: bool = True
+    network: multi_layer_network[NodeReplica], k: int, normalized: bool = True
 ) -> float:
     """
     Calculate multiplex rich-club coefficient.
@@ -1568,7 +1583,7 @@ def multiplex_rich_club_coefficient(
 
 
 def percolation_threshold(
-    network: Any, removal_strategy: str = "random", trials: int = 10
+    network: multi_layer_network[NodeReplica], removal_strategy: str = "random", trials: int = 10
 ) -> float:
     """
     Estimate percolation threshold for the multiplex network.
@@ -1634,7 +1649,7 @@ def percolation_threshold(
 
 
 def targeted_layer_removal(
-    network: Any, layer: str, return_resilience: bool = False
+    network: multi_layer_network[NodeReplica], layer: str, return_resilience: bool = False
 ) -> Union[Any, Tuple[Any, float]]:
     """
     Simulate targeted removal of an entire layer.
@@ -1695,7 +1710,7 @@ def targeted_layer_removal(
 
 
 def compute_modularity_score(
-    network: Any,
+    network: multi_layer_network[NodeReplica],
     communities: Dict[Tuple[Any, Any], int],
     gamma: float = 1.0,
     omega: float = 1.0,
@@ -1729,7 +1744,7 @@ def compute_modularity_score(
 
 
 def multilayer_modularity(
-    network: Any,
+    network: multi_layer_network[NodeReplica],
     communities: Dict[Tuple[Any, Any], int],
     gamma: Union[float, Dict[Any, float]] = 1.0,
     omega: Union[float, np.ndarray] = 1.0,
@@ -1780,7 +1795,7 @@ def multilayer_modularity(
     return mm(network, communities, gamma, omega, weight)
 
 
-def layer_connectivity_entropy(network: Any, layer: str) -> float:
+def layer_connectivity_entropy(network: multi_layer_network[NodeReplica], layer: str) -> float:
     """
     Calculate entropy of layer connectivity (H_connectivity).
 
@@ -1852,7 +1867,7 @@ def layer_connectivity_entropy(network: Any, layer: str) -> float:
 
 
 def inter_layer_dependence_entropy(
-    network: Any, layer_i: str, layer_j: str
+    network: multi_layer_network[NodeReplica], layer_i: str, layer_j: str
 ) -> float:
     """
     Calculate inter-layer dependence entropy (H_dep).
@@ -1915,7 +1930,7 @@ def inter_layer_dependence_entropy(
     return float(entropy)
 
 
-def cross_layer_redundancy_entropy(network: Any) -> float:
+def cross_layer_redundancy_entropy(network: multi_layer_network[NodeReplica]) -> float:
     """
     Calculate cross-layer redundancy entropy (H_redundancy).
 
@@ -1983,7 +1998,7 @@ def cross_layer_redundancy_entropy(network: Any) -> float:
 
 
 def cross_layer_mutual_information(
-    network: Any,
+    network: multi_layer_network[NodeReplica],
     layer_i: str,
     layer_j: str,
     bins: int = 10,
@@ -2094,7 +2109,7 @@ def cross_layer_mutual_information(
 
 
 def layer_influence_centrality(
-    network: Any,
+    network: multi_layer_network[NodeReplica],
     layer: str,
     method: str = "coupling",
     sample_size: int = 100,
@@ -2189,7 +2204,7 @@ def layer_influence_centrality(
 
 
 def multilayer_betweenness_surface(
-    network: Any,
+    network: multi_layer_network[NodeReplica],
     normalized: bool = True,
     weight: Optional[str] = None,
 ) -> np.ndarray:
@@ -2255,7 +2270,7 @@ def multilayer_betweenness_surface(
     return surface, (nodes, layers)
 
 
-def interlayer_degree_correlation_matrix(network: Any) -> Tuple[np.ndarray, list]:
+def interlayer_degree_correlation_matrix(network: multi_layer_network[NodeReplica]) -> Tuple[np.ndarray, list[Hashable]]:
     """
     Calculate inter-layer degree correlation matrix.
 

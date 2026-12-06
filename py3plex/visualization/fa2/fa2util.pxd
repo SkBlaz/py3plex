@@ -103,7 +103,7 @@ cdef class Region:
     cdef void applyForce(self, Node n, double theta, double coefficient=*)
 
     @cython.locals(n = Node)
-    cpdef applyForceOnNodes(self, list nodes, double theta, double coefficient=*)
+    cpdef void applyForceOnNodes(self, list nodes, double theta, double coefficient=*)
 
 @cython.locals(totalSwinging = cython.double,
                totalEffectiveTraction = cython.double,

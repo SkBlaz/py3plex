@@ -11,8 +11,9 @@ Note: Some useful semirings relax commutativity of ⊕; therefore this library s
 
 import math
 from dataclasses import dataclass
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Dict, Generic, Optional, Tuple
 from py3plex.exceptions import Py3plexException
+from .types import SemiringValue
 
 
 class SemiringError(Py3plexException):
@@ -36,9 +37,9 @@ class SemiringValidationError(SemiringError):
         self,
         message: str,
         *,
-        counterexample: Optional[dict] = None,
-        **kwargs
-    ):
+        counterexample: Optional[Dict[str, object]] = None,
+        **kwargs: Any,
+    ) -> None:
         """Initialize with optional counterexample.
         
         Args:
@@ -64,7 +65,7 @@ class SemiringExecutionError(SemiringError):
 
 
 @dataclass(frozen=True)
-class SemiringSpec:
+class SemiringSpec(Generic[SemiringValue]):
     """Formal specification of a semiring.
     
     Definition (Semiring).
@@ -91,10 +92,10 @@ class SemiringSpec:
     """
     
     name: str
-    zero: Any
-    one: Any
-    plus: Callable[[Any, Any], Any]    # ⊕
-    times: Callable[[Any, Any], Any]   # ⊗
+    zero: SemiringValue
+    one: SemiringValue
+    plus: Callable[[SemiringValue, SemiringValue], SemiringValue]    # ⊕
+    times: Callable[[SemiringValue, SemiringValue], SemiringValue]   # ⊗
     
     # Flags
     strict: bool = False
@@ -104,11 +105,11 @@ class SemiringSpec:
     
     # Metadata
     description: str = ""
-    examples: tuple = ()
+    examples: Tuple[SemiringValue, ...] = ()
     
     # Optional comparators
-    eq: Optional[Callable[[Any, Any], bool]] = None
-    leq: Optional[Callable[[Any, Any], bool]] = None
+    eq: Optional[Callable[[SemiringValue, SemiringValue], bool]] = None
+    leq: Optional[Callable[[SemiringValue, SemiringValue], bool]] = None
     
     def validate(self) -> None:
         """Perform bounded verification of semiring laws.
@@ -162,7 +163,7 @@ class SemiringSpec:
         if self.strict:
             self._check_commutativity_plus(eq_fn)
     
-    def _default_eq(self, a: Any, b: Any) -> bool:
+    def _default_eq(self, a: SemiringValue, b: SemiringValue) -> bool:
         """Default equality with special handling for floats and inf."""
         # Handle infinity
         if isinstance(a, float) and isinstance(b, float):
@@ -175,7 +176,7 @@ class SemiringSpec:
         
         return a == b
     
-    def _check_associativity_plus(self, eq_fn: Callable[[Any, Any], bool]) -> None:
+    def _check_associativity_plus(self, eq_fn: Callable[[SemiringValue, SemiringValue], bool]) -> None:
         """Check (a ⊕ b) ⊕ c = a ⊕ (b ⊕ c) for all sample triples."""
         examples = list(self.examples)
         for i, a in enumerate(examples):
@@ -199,7 +200,7 @@ class SemiringSpec:
                         # Skip if operations fail (e.g., type errors in samples)
                         pass
     
-    def _check_associativity_times(self, eq_fn: Callable[[Any, Any], bool]) -> None:
+    def _check_associativity_times(self, eq_fn: Callable[[SemiringValue, SemiringValue], bool]) -> None:
         """Check (a ⊗ b) ⊗ c = a ⊗ (b ⊗ c) for all sample triples."""
         examples = list(self.examples)
         for i, a in enumerate(examples):
@@ -222,7 +223,7 @@ class SemiringSpec:
                     except (TypeError, ValueError, OverflowError):
                         pass
     
-    def _check_identity_plus(self, eq_fn: Callable[[Any, Any], bool]) -> None:
+    def _check_identity_plus(self, eq_fn: Callable[[SemiringValue, SemiringValue], bool]) -> None:
         """Check a ⊕ 0 = 0 ⊕ a = a for all samples."""
         for a in self.examples:
             try:
@@ -253,7 +254,7 @@ class SemiringSpec:
             except (TypeError, ValueError, OverflowError):
                 pass
     
-    def _check_identity_times(self, eq_fn: Callable[[Any, Any], bool]) -> None:
+    def _check_identity_times(self, eq_fn: Callable[[SemiringValue, SemiringValue], bool]) -> None:
         """Check a ⊗ 1 = 1 ⊗ a = a for all samples."""
         for a in self.examples:
             try:
@@ -284,7 +285,7 @@ class SemiringSpec:
             except (TypeError, ValueError, OverflowError):
                 pass
     
-    def _check_distributivity(self, eq_fn: Callable[[Any, Any], bool]) -> None:
+    def _check_distributivity(self, eq_fn: Callable[[SemiringValue, SemiringValue], bool]) -> None:
         """Check distributivity: a ⊗ (b ⊕ c) = (a ⊗ b) ⊕ (a ⊗ c) and (b ⊕ c) ⊗ a = (b ⊗ a) ⊕ (c ⊗ a)."""
         examples = list(self.examples)
         for a in examples:
@@ -330,7 +331,7 @@ class SemiringSpec:
                     except (TypeError, ValueError, OverflowError):
                         pass
     
-    def _check_absorption(self, eq_fn: Callable[[Any, Any], bool]) -> None:
+    def _check_absorption(self, eq_fn: Callable[[SemiringValue, SemiringValue], bool]) -> None:
         """Check 0 ⊗ a = a ⊗ 0 = 0 for all samples."""
         for a in self.examples:
             try:
@@ -361,7 +362,7 @@ class SemiringSpec:
             except (TypeError, ValueError, OverflowError):
                 pass
     
-    def _check_commutativity_plus(self, eq_fn: Callable[[Any, Any], bool]) -> None:
+    def _check_commutativity_plus(self, eq_fn: Callable[[SemiringValue, SemiringValue], bool]) -> None:
         """Check a ⊕ b = b ⊕ a for all sample pairs (only when strict=True)."""
         examples = list(self.examples)
         for a in examples:

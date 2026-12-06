@@ -12,6 +12,7 @@ import networkx as nx
 import numpy as np
 
 from py3plex.core.multinet import multi_layer_network
+from py3plex.core.types import NodeReplica
 
 
 def make_random_multilayer(
@@ -20,7 +21,7 @@ def make_random_multilayer(
     p: float = 0.1,
     directed: bool = False,
     random_state: Optional[int] = None,
-) -> multi_layer_network:
+) -> multi_layer_network[NodeReplica]:
     """
     Generate a random multilayer Erdős-Rényi network.
 
@@ -102,7 +103,7 @@ def make_random_multiplex(
     p: float = 0.1,
     directed: bool = False,
     random_state: Optional[int] = None,
-) -> multi_layer_network:
+) -> multi_layer_network[NodeReplica]:
     """
     Generate a random multiplex Erdős-Rényi network.
 
@@ -174,7 +175,7 @@ def make_clique_multiplex(
     clique_size: int = 5,
     n_cliques: int = 3,
     random_state: Optional[int] = None,
-) -> multi_layer_network:
+) -> multi_layer_network[NodeReplica]:
     """
     Generate a multiplex network with clique structure.
 
@@ -246,7 +247,7 @@ def make_clique_multiplex(
 def make_social_network(
     n_people: int = 30,
     random_state: Optional[int] = None,
-) -> multi_layer_network:
+) -> multi_layer_network[NodeReplica]:
     """
     Generate a synthetic social multiplex network.
 

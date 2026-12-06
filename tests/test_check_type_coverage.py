@@ -43,7 +43,7 @@ def test_run_mypy_coverage_invokes_subprocess(monkeypatch, tmp_path):
     assert "--any-exprs-report" in cmd
     assert calls[0]["capture_output"] is True
     assert calls[0]["text"] is True
-    assert calls[0]["timeout"] == 300
+    assert calls[0]["timeout"] == ctc.MYPY_TIMEOUT_SECONDS
 
 
 def test_run_mypy_coverage_times_out(monkeypatch, tmp_path, capsys):
@@ -172,7 +172,7 @@ def test_main_badge_only_uses_metrics(monkeypatch, capsys, tmp_path):
 
     run_calls = []
 
-    def fake_run(pkg_path, temp_dir, extra_args=None):
+    def fake_run(pkg_path, temp_dir, working_dir=None, extra_args=None):
         run_calls.append((pkg_path, temp_dir))
         return str(temp_dir / "txt" / "index.txt"), 0
 
@@ -228,7 +228,10 @@ def test_main_json_and_verbose_warns_when_low_coverage(monkeypatch, capsys, tmp_
     monkeypatch.setattr(
         ctc,
         "run_mypy_coverage",
-        lambda pkg_path, temp_dir, extra_args=None: (str(temp_dir / "txt" / "index.txt"), 0),
+        lambda pkg_path, temp_dir, working_dir=None, extra_args=None: (
+            str(temp_dir / "txt" / "index.txt"),
+            0,
+        ),
     )
 
     metrics = {
@@ -263,7 +266,7 @@ def test_main_json_and_verbose_warns_when_low_coverage(monkeypatch, capsys, tmp_
     assert "TYPE COVERAGE REPORT" in captured.out
     assert "Top 20 Most Imprecise Modules" in captured.out
     assert "py3plex.alpha" in captured.out
-    assert "Error: Type coverage is below target of 79.00%" in captured.err
+    assert "Error: Type coverage is below target of 83.00%" in captured.err
 
     data = json.loads(output_json.read_text())
     assert data["total_loc"] == 200
@@ -307,7 +310,7 @@ def test_main_succeeds_without_warning_when_coverage_high(
 
     run_calls = []
 
-    def fake_run(pkg_path, temp_dir, extra_args=None):
+    def fake_run(pkg_path, temp_dir, working_dir=None, extra_args=None):
         run_calls.append(pkg_path)
         return str(temp_dir / "txt" / "index.txt"), 0
 
@@ -355,7 +358,10 @@ def test_main_fails_with_default_min_coverage_when_result_is_below_threshold(
     monkeypatch.setattr(
         ctc,
         "run_mypy_coverage",
-        lambda pkg_path, temp_dir, extra_args=None: (str(temp_dir / "txt" / "index.txt"), 0),
+        lambda pkg_path, temp_dir, working_dir=None, extra_args=None: (
+            str(temp_dir / "txt" / "index.txt"),
+            0,
+        ),
     )
     monkeypatch.setattr(
         ctc,
@@ -375,7 +381,7 @@ def test_main_fails_with_default_min_coverage_when_result_is_below_threshold(
         ctc.main()
 
     assert excinfo.value.code == 1
-    assert "Error: Type coverage is below target of 79.00%" in capsys.readouterr().err
+    assert "Error: Type coverage is below target of 83.00%" in capsys.readouterr().err
 
 
 def test_main_fails_when_mypy_returns_nonzero_and_report_is_empty(
@@ -392,7 +398,7 @@ def test_main_fails_when_mypy_returns_nonzero_and_report_is_empty(
     monkeypatch.setattr(ctc, "__file__", str(fake_script))
     calls = []
 
-    def fake_run(pkg_path, temp_dir, extra_args=None):
+    def fake_run(pkg_path, temp_dir, working_dir=None, extra_args=None):
         calls.append(extra_args)
         return str(temp_dir / "txt" / "index.txt"), 2
 
@@ -434,7 +440,7 @@ def test_main_retry_succeeds_when_first_report_is_empty(monkeypatch, tmp_path, c
 
     calls = []
 
-    def fake_run(pkg_path, temp_dir, extra_args=None):
+    def fake_run(pkg_path, temp_dir, working_dir=None, extra_args=None):
         calls.append(extra_args)
         return str(temp_dir / "txt" / "index.txt"), (2 if extra_args is None else 0)
 
@@ -452,10 +458,10 @@ def test_main_retry_succeeds_when_first_report_is_empty(monkeypatch, tmp_path, c
             }
         return {
             "total_loc": 100,
-            "precise_loc": 80,
-            "imprecise_loc": 20,
-            "precise_percent": 80.0,
-            "imprecise_percent": 20.0,
+            "precise_loc": 85,
+            "imprecise_loc": 15,
+            "precise_percent": 85.0,
+            "imprecise_percent": 15.0,
             "modules": [],
         }
 

@@ -10,23 +10,40 @@ styles are supported:
 3. Supra-graph visualization: Shows the full multilayer structure including inter-layer edges
 """
 
-from typing import Any, Dict, List, Optional, Tuple, Union
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Dict, Hashable, List, Optional, Tuple, Union
 
 import matplotlib.pyplot as plt
 import networkx as nx
 import numpy as np
+from matplotlib import figure as mpl_figure
+from matplotlib.axes import Axes
+from mpl_toolkits.mplot3d import Axes3D
 
 from py3plex.algorithms.curvature.ollivier_ricci_multilayer import (
     RicciBackendNotAvailable,
     GRAPHRICCICURVATURE_AVAILABLE,
 )
 from py3plex.logging_config import get_logger
-from py3plex.visualization.ricci_layout import ricci_flow_layout_single
+from py3plex.visualization.ricci_layout import LayoutCoordinates, ricci_flow_layout_single
+from py3plex._numeric_types import NumericArray, ObjectArray
+from py3plex.core.types import LayerGraph, NodeId
+
+if TYPE_CHECKING:
+    from matplotlib.figure import FigureBase
+    from py3plex.core.multinet import multi_layer_network
+else:
+    FigureBase = getattr(mpl_figure, "FigureBase", mpl_figure.Figure)
+
+ColorArray = Union[NumericArray, ObjectArray]
 
 logger = get_logger(__name__)
 
 
-def _extract_layers_from_core(core_network, directed=False):
+def _extract_layers_from_core(
+    core_network: LayerGraph[NodeId], directed: bool = False
+) -> Dict[Hashable, LayerGraph[Hashable]]:
     """
     Extract individual layer graphs from a multilayer core network.
 
@@ -37,7 +54,7 @@ def _extract_layers_from_core(core_network, directed=False):
     Returns:
         Dictionary mapping layer_id to NetworkX graph
     """
-    layers = {}
+    layers: Dict[Hashable, LayerGraph[Hashable]] = {}
 
     # Extract layers
     for node in core_network.nodes():
@@ -59,7 +76,7 @@ def _extract_layers_from_core(core_network, directed=False):
 
 
 def visualize_multilayer_ricci_core(
-    net,
+    net: multi_layer_network[NodeId],
     alpha: float = 0.5,
     iterations: int = 10,
     layout_type: str = "mds",
@@ -77,7 +94,7 @@ def visualize_multilayer_ricci_core(
     show_colorbar: bool = True,
     compute_if_missing: bool = True,
     **kwargs,
-) -> Tuple[plt.Figure, plt.Axes, Dict[Any, np.ndarray]]:
+) -> Tuple[FigureBase, Axes, Dict[NodeId, LayoutCoordinates]]:
     """
     Visualize the aggregated core network using Ricci-flow-based layout.
 
@@ -227,7 +244,10 @@ def visualize_multilayer_ricci_core(
     return fig, ax, positions
 
 
-def _compute_node_colors(net, G, color_by, curvature_attr):
+def _compute_node_colors(
+    net: multi_layer_network[NodeId], G: LayerGraph[NodeId],
+    color_by: str, curvature_attr: str,
+) -> ColorArray:
     """Compute node colors based on the specified scheme."""
     nodes = list(G.nodes())
 
@@ -271,7 +291,9 @@ def _compute_node_colors(net, G, color_by, curvature_attr):
         return np.ones(len(nodes))
 
 
-def _compute_node_sizes(G, node_size):
+def _compute_node_sizes(
+    G: LayerGraph[NodeId], node_size: Union[int, str]
+) -> List[float]:
     """Compute node sizes."""
     if isinstance(node_size, int):
         return [node_size] * G.number_of_nodes()
@@ -283,7 +305,9 @@ def _compute_node_sizes(G, node_size):
         return [100] * G.number_of_nodes()
 
 
-def _compute_edge_colors(G, color_by, curvature_attr, weight_attr):
+def _compute_edge_colors(
+    G: LayerGraph[NodeId], color_by: str, curvature_attr: str, weight_attr: str
+) -> List[object]:
     """Compute edge colors based on the specified scheme."""
     if color_by == "curvature":
         return [G[u][v].get(curvature_attr, 0) for u, v in G.edges()]
@@ -293,7 +317,9 @@ def _compute_edge_colors(G, color_by, curvature_attr, weight_attr):
         return [0.5] * G.number_of_edges()
 
 
-def _compute_edge_widths(G, weight_attr, scale):
+def _compute_edge_widths(
+    G: LayerGraph[NodeId], weight_attr: str, scale: float
+) -> List[object]:
     """Compute edge widths based on weights."""
     weights = [G[u][v].get(weight_attr, 1.0) for u, v in G.edges()]
     if not weights:
@@ -308,17 +334,17 @@ def _compute_edge_widths(G, weight_attr, scale):
 
 
 def _draw_2d_network(
-    G,
-    positions,
-    node_colors,
-    node_sizes,
-    edge_colors,
-    edge_widths,
-    ax,
-    cmap_nodes,
-    cmap_edges,
-    show_colorbar,
-):
+    G: LayerGraph[NodeId],
+    positions: Dict[NodeId, LayoutCoordinates],
+    node_colors: ColorArray,
+    node_sizes: List[float],
+    edge_colors: List[object],
+    edge_widths: List[object],
+    ax: Axes,
+    cmap_nodes: str,
+    cmap_edges: str,
+    show_colorbar: bool,
+) -> None:
     """Draw 2D network visualization."""
     # Draw edges
     if G.number_of_edges() > 0:
@@ -360,16 +386,16 @@ def _draw_2d_network(
 
 
 def _draw_3d_network(
-    G,
-    positions,
-    node_colors,
-    node_sizes,
-    edge_colors,
-    edge_widths,
-    ax,
-    cmap_nodes,
-    cmap_edges,
-):
+    G: LayerGraph[NodeId],
+    positions: Dict[NodeId, LayoutCoordinates],
+    node_colors: ColorArray,
+    node_sizes: List[float],
+    edge_colors: List[object],
+    edge_widths: List[object],
+    ax: Axes3D,
+    cmap_nodes: str,
+    cmap_edges: str,
+) -> None:
     """Draw 3D network visualization."""
     # Extract 3D coordinates
     xs = [positions[node][0] for node in G.nodes()]
@@ -388,8 +414,8 @@ def _draw_3d_network(
 
 
 def visualize_multilayer_ricci_layers(
-    net,
-    layers: Optional[List[Any]] = None,
+    net: multi_layer_network[NodeId],
+    layers: Optional[List[Hashable]] = None,
     alpha: float = 0.5,
     iterations: int = 10,
     layout_type: str = "mds",
@@ -404,7 +430,7 @@ def visualize_multilayer_ricci_layers(
     cmap_edges: str = "RdBu_r",
     compute_if_missing: bool = True,
     **kwargs,
-) -> Tuple[plt.Figure, Dict[Any, Dict[Any, np.ndarray]]]:
+) -> Tuple[FigureBase, Dict[Hashable, Dict[Hashable, LayoutCoordinates]]]:
     """
     Visualize individual layers using Ricci-flow-based layouts.
 
@@ -501,7 +527,7 @@ def visualize_multilayer_ricci_layers(
         fig, ax = plt.subplots(figsize=figsize)
         axes = [ax] * len(layers)
 
-    layer_positions = {}
+    layer_positions: Dict[Hashable, Dict[Hashable, LayoutCoordinates]] = {}
 
     # Extract layers from core network
     extracted_layers = _extract_layers_from_core(net.core_network, net.directed)
@@ -562,16 +588,16 @@ def visualize_multilayer_ricci_layers(
 
 
 def _draw_single_layer(
-    layer_graph,
-    positions,
-    layer_id,
-    ax,
-    node_size,
-    edge_width_scale,
-    weight_attr,
-    curvature_attr,
-    cmap_edges,
-):
+    layer_graph: LayerGraph[NodeId],
+    positions: Dict[NodeId, LayoutCoordinates],
+    layer_id: Hashable,
+    ax: Axes,
+    node_size: int,
+    edge_width_scale: float,
+    weight_attr: str,
+    curvature_attr: str,
+    cmap_edges: str,
+) -> None:
     """Draw a single layer on the given axes."""
     # Compute edge colors and widths
     edge_colors = [
@@ -610,7 +636,7 @@ def _draw_single_layer(
 
 
 def visualize_multilayer_ricci_supra(
-    net,
+    net: multi_layer_network[NodeId],
     alpha: float = 0.5,
     iterations: int = 10,
     layout_type: str = "mds",
@@ -629,7 +655,7 @@ def visualize_multilayer_ricci_supra(
     interlayer_alpha: float = 0.3,
     compute_if_missing: bool = True,
     **kwargs,
-) -> Tuple[plt.Figure, plt.Axes, Dict[Any, np.ndarray]]:
+) -> Tuple[FigureBase, Axes, Dict[NodeId, LayoutCoordinates]]:
     """
     Visualize the full supra-graph using Ricci-flow-based layout.
 
@@ -710,8 +736,8 @@ def visualize_multilayer_ricci_supra(
         fig = ax.figure
 
     # Separate intra-layer and inter-layer edges
-    intra_edges = []
-    inter_edges = []
+    intra_edges: List[Tuple[NodeId, NodeId]] = []
+    inter_edges: List[Tuple[NodeId, NodeId]] = []
     for u, v in G_supra.edges():
         if isinstance(u, tuple) and isinstance(v, tuple):
             if u[1] == v[1]:  # Same layer
@@ -770,17 +796,20 @@ def visualize_multilayer_ricci_supra(
     return fig, ax, positions
 
 
-def _apply_layer_separation(positions, net, separation):
+def _apply_layer_separation(
+    positions: Dict[NodeId, LayoutCoordinates],
+    net: multi_layer_network[NodeId], separation: float,
+) -> Dict[NodeId, LayoutCoordinates]:
     """Apply z-axis separation for layers in 3D layout."""
     # Extract layer mapping from node tuples
-    layer_to_z = {}
+    layer_to_z: Dict[Hashable, float] = {}
     extracted_layers = _extract_layers_from_core(net.core_network, net.directed)
     layers = list(extracted_layers.keys())
     for idx, layer in enumerate(layers):
         layer_to_z[layer] = idx * separation
 
     # Update positions
-    new_positions = {}
+    new_positions: Dict[NodeId, LayoutCoordinates] = {}
     for node, pos in positions.items():
         if isinstance(node, tuple) and len(node) == 2:
             layer_id = node[1]
@@ -792,10 +821,10 @@ def _apply_layer_separation(positions, net, separation):
     return new_positions
 
 
-def _compute_supra_node_colors_by_layer(G_supra):
+def _compute_supra_node_colors_by_layer(G_supra: LayerGraph[NodeId]) -> List[int]:
     """Assign colors based on layer ID."""
     node_colors = []
-    layer_map = {}
+    layer_map: Dict[Hashable, int] = {}
     layer_counter = 0
 
     for node in G_supra.nodes():
@@ -812,21 +841,21 @@ def _compute_supra_node_colors_by_layer(G_supra):
 
 
 def _draw_supra_2d(
-    G_supra,
-    positions,
-    intra_edges,
-    inter_edges,
-    node_colors,
-    edge_colors_intra,
-    edge_colors_inter,
-    node_size,
-    edge_width_scale,
-    weight_attr,
-    ax,
-    cmap_nodes,
-    cmap_edges,
-    interlayer_alpha,
-):
+    G_supra: LayerGraph[NodeId],
+    positions: Dict[NodeId, LayoutCoordinates],
+    intra_edges: List[Tuple[NodeId, NodeId]],
+    inter_edges: List[Tuple[NodeId, NodeId]],
+    node_colors: List[object],
+    edge_colors_intra: List[object],
+    edge_colors_inter: List[object],
+    node_size: int,
+    edge_width_scale: float,
+    weight_attr: str,
+    ax: Axes,
+    cmap_nodes: str,
+    cmap_edges: str,
+    interlayer_alpha: float,
+) -> None:
     """Draw 2D supra-graph."""
     # Draw inter-layer edges (lighter, more transparent)
     if inter_edges:
@@ -874,15 +903,15 @@ def _draw_supra_2d(
 
 
 def _draw_supra_3d(
-    G_supra,
-    positions,
-    intra_edges,
-    inter_edges,
-    node_colors,
-    node_size,
-    ax,
-    interlayer_alpha,
-):
+    G_supra: LayerGraph[NodeId],
+    positions: Dict[NodeId, LayoutCoordinates],
+    intra_edges: List[Tuple[NodeId, NodeId]],
+    inter_edges: List[Tuple[NodeId, NodeId]],
+    node_colors: List[object],
+    node_size: int,
+    ax: Axes3D,
+    interlayer_alpha: float,
+) -> None:
     """Draw 3D supra-graph."""
     # Draw nodes
     xs = [positions[node][0] for node in G_supra.nodes()]

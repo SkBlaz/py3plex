@@ -12,10 +12,13 @@ Key features:
 **INTERNAL USE ONLY - NOT A PUBLIC API**
 """
 
-from typing import Any, Callable, Iterable, List, Optional
+from typing import Callable, Iterable, List, Optional, TypeVar
 import warnings
 
 import numpy as np
+
+_Input = TypeVar("_Input")
+_Output = TypeVar("_Output")
 
 
 def spawn_seeds(base_seed: Optional[int], n: int) -> List[Optional[int]]:
@@ -69,15 +72,15 @@ def spawn_seeds(base_seed: Optional[int], n: int) -> List[Optional[int]]:
 
 
 def parallel_map(
-    func: Callable[[Any], Any],
-    items: Iterable[Any],
+    func: Callable[[_Input], _Output],
+    items: Iterable[_Input],
     *,
     n_jobs: int = 1,
     backend: str = "multiprocessing",
     chunksize: Optional[int] = None,
     progress: bool = False,
     desc: Optional[str] = None,
-) -> List[Any]:
+) -> List[_Output]:
     """Apply a function to items in parallel with optional progress reporting.
     
     This is an internal utility for parallelizing independent computations
@@ -145,7 +148,7 @@ def parallel_map(
         if progress:
             try:
                 from tqdm import tqdm
-                items_iter = tqdm(items_list, desc=desc or "Processing")
+                items_iter: Iterable[_Input] = tqdm(items_list, desc=desc or "Processing")
             except ImportError:
                 items_iter = items_list
         else:
@@ -169,7 +172,7 @@ def parallel_map(
             
             with warnings.catch_warnings():
                 warnings.filterwarnings("ignore", category=UserWarning)
-                results = Parallel(
+                results: List[_Output] = Parallel(
                     n_jobs=n_jobs,
                     backend="loky",
                     verbose=10 if progress else 0,
@@ -222,7 +225,7 @@ def parallel_map(
     )
 
 
-def _compute_random_value(seed):
+def _compute_random_value(seed: Optional[int]) -> float:
     """Generate a deterministic random value from seed.
     
     This is a module-level function so it can be pickled for multiprocessing.
@@ -233,7 +236,7 @@ def _compute_random_value(seed):
     return rng.random()
 
 
-def _test_parallel_determinism():
+def _test_parallel_determinism() -> bool:
     """Internal test to verify parallel execution is deterministic.
     
     This is used for internal validation and testing.

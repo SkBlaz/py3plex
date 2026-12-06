@@ -1,6 +1,9 @@
 """Safe interpreter for the CLI's documented Python-style DSL builder syntax."""
+from __future__ import annotations
+
 import ast
 import operator
+from typing import Any
 
 
 _ALLOWED_METHODS = {
@@ -15,7 +18,7 @@ _ALLOWED_BINOPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.BitOr: oper
 _ALLOWED_UNARY = {ast.USub: operator.neg, ast.UAdd: operator.pos}
 
 
-def evaluate_dsl_expression(source):
+def evaluate_dsl_expression(source: str) -> Any:
     """Evaluate a builder expression using explicit AST nodes and allowlists."""
     from py3plex.dsl import Q, L, Param
 
@@ -24,7 +27,7 @@ def evaluate_dsl_expression(source):
     except SyntaxError as exc:
         raise ValueError(f"Invalid DSL expression: {exc.msg}") from exc
 
-    def visit(node):
+    def visit(node: ast.AST) -> Any:
         if isinstance(node, ast.Constant):
             if isinstance(node.value, (str, int, float, bool, type(None))):
                 return node.value

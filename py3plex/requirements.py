@@ -35,7 +35,9 @@ Example usage:
 """
 
 from dataclasses import dataclass, field, asdict
-from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
+from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, TypeVar
+
+_Result = TypeVar("_Result")
 from functools import wraps
 from inspect import signature
 
@@ -629,7 +631,9 @@ class AlgorithmCompatibilityError(Py3plexException):
         return "\n".join(lines)
 
 
-def requires(requirements: AlgoRequirements, register: bool = True):
+def requires(
+    requirements: AlgoRequirements, register: bool = True
+) -> Callable[[Callable[..., _Result]], Callable[..., _Result]]:
     """Decorator to attach requirements to an algorithm and enforce compatibility.
     
     This decorator:
@@ -657,9 +661,9 @@ def requires(requirements: AlgoRequirements, register: bool = True):
         ...     # Implementation
         ...     pass
     """
-    def decorator(func: Callable) -> Callable:
+    def decorator(func: Callable[..., _Result]) -> Callable[..., _Result]:
         # Attach requirements as attribute
-        func.requirements = requirements
+        setattr(func, "requirements", requirements)
         
         # Auto-register if requested (deferred to avoid circular import)
         if register:
@@ -671,16 +675,17 @@ def requires(requirements: AlgoRequirements, register: bool = True):
                 pass
         
         call_signature = signature(func)
+        call: Callable[..., _Result] = func
 
         @wraps(func)
-        def wrapper(network, *args, **kwargs):
+        def wrapper(network: Any, *args: Any, **kwargs: Any) -> _Result:
             # Get network capabilities
             if hasattr(network, 'capabilities'):
                 net_caps = network.capabilities()
             else:
                 # Fallback for networks without capabilities() method
                 # This allows gradual adoption
-                return func(network, *args, **kwargs)
+                return call(network, *args, **kwargs)
             
             # Extract relevant kwargs
             arguments = call_signature.bind(network, *args, **kwargs)
@@ -713,7 +718,7 @@ def requires(requirements: AlgoRequirements, register: bool = True):
                 )
             
             # Execute function
-            result = func(network, *args, **kwargs)
+            result = call(network, *args, **kwargs)
             
             # Attach warnings to result if it has metadata
             if warnings and hasattr(result, 'meta'):

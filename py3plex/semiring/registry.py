@@ -5,15 +5,16 @@ with built-in semirings registered at import time.
 """
 
 import math
-from typing import Dict, List
+from typing import Any, Dict, List, Tuple
 from .core import SemiringSpec, SemiringValidationError
+from .types import SemiringValue
 
 
 # Global registry dictionary
-_semiring_registry: Dict[str, SemiringSpec] = {}
+_semiring_registry: Dict[str, SemiringSpec[Any]] = {}
 
 
-def register_semiring(spec: SemiringSpec, *, overwrite: bool = False) -> None:
+def register_semiring(spec: SemiringSpec[SemiringValue], *, overwrite: bool = False) -> None:
     """Register a semiring in the global registry.
     
     Args:
@@ -34,7 +35,7 @@ def register_semiring(spec: SemiringSpec, *, overwrite: bool = False) -> None:
     _semiring_registry[spec.name] = spec
 
 
-def get_semiring(name: str) -> SemiringSpec:
+def get_semiring(name: str) -> SemiringSpec[Any]:
     """Get a semiring from the global registry.
     
     Args:
@@ -67,7 +68,7 @@ def list_semirings() -> List[str]:
 # Built-in Semirings
 # ============================================================================
 
-def _register_builtins():
+def _register_builtins() -> None:
     """Register built-in semirings."""
     
     # Min-plus (tropical) semiring for shortest paths
@@ -123,7 +124,7 @@ def _register_builtins():
     register_semiring(max_times, overwrite=False)
     
     # Tropical lexicographic semiring
-    def tropical_lex_plus(a, b):
+    def tropical_lex_plus(a: Tuple[float, float], b: Tuple[float, float]) -> Tuple[float, float]:
         """Lexicographic min: compare first by cost, then by switches."""
         cost_a, switches_a = a
         cost_b, switches_b = b

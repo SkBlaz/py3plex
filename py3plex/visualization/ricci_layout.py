@@ -10,7 +10,9 @@ The layouts are designed to work with graphs that have had Ricci flow applied,
 using the updated edge weights to inform node positioning.
 """
 
-from typing import Any, Dict, Optional
+from __future__ import annotations
+
+from typing import Dict, Optional, Union
 import warnings
 
 import networkx as nx
@@ -19,19 +21,23 @@ from sklearn.manifold import MDS
 
 from py3plex.exceptions import Py3plexLayoutError
 from py3plex.logging_config import get_logger
+from py3plex._numeric_types import FloatArray, NumericArray, ObjectArray, Score
+from py3plex.core.types import LayerGraph, NodeId
+
+LayoutCoordinates = Union[NumericArray, ObjectArray]
 
 logger = get_logger(__name__)
 
 
 def ricci_flow_layout_single(
-    G: nx.Graph,
+    G: LayerGraph[NodeId],
     dim: int = 2,
     use_geodesic_distances: bool = True,
     weight_attr: str = "weight",
     random_state: Optional[int] = None,
     layout_type: str = "mds",
     **kwargs,
-) -> Dict[Any, np.ndarray]:
+) -> Dict[NodeId, LayoutCoordinates]:
     """
     Compute a layout for a single graph using Ricci flow edge weights.
 
@@ -133,7 +139,7 @@ def ricci_flow_layout_single(
         return _compute_spectral_layout(G, dim, weight_attr, **kwargs)
 
 
-def _ensure_edge_weights(G: nx.Graph, weight_attr: str) -> None:
+def _ensure_edge_weights(G: LayerGraph[NodeId], weight_attr: str) -> None:
     """Ensure all edges have the specified weight attribute."""
     for u, v in G.edges():
         if weight_attr not in G[u][v]:
@@ -141,13 +147,13 @@ def _ensure_edge_weights(G: nx.Graph, weight_attr: str) -> None:
 
 
 def _compute_mds_layout(
-    G: nx.Graph,
+    G: LayerGraph[NodeId],
     dim: int,
     use_geodesic_distances: bool,
     weight_attr: str,
     random_state: Optional[int],
     **kwargs,
-) -> Dict[Any, np.ndarray]:
+) -> Dict[NodeId, LayoutCoordinates]:
     """Compute MDS layout using geodesic or Euclidean distances."""
     nodes = list(G.nodes())
     n = len(nodes)
@@ -166,8 +172,8 @@ def _compute_mds_layout(
             dist_dict = dict(nx.all_pairs_shortest_path_length(G))
 
         # Build distance matrix
-        dist_matrix = np.zeros((n, n))
-        max_dist = 0
+        dist_matrix: LayoutCoordinates = np.zeros((n, n))
+        max_dist: Score = 0
         for i, u in enumerate(nodes):
             for j, v in enumerate(nodes):
                 if u in dist_dict and v in dist_dict[u]:
@@ -216,8 +222,8 @@ def _compute_mds_layout(
 
 
 def _compute_spring_layout(
-    G: nx.Graph, dim: int, weight_attr: str, random_state: Optional[int], **kwargs
-) -> Dict[Any, np.ndarray]:
+    G: LayerGraph[NodeId], dim: int, weight_attr: str, random_state: Optional[int], **kwargs
+) -> Dict[NodeId, LayoutCoordinates]:
     """Compute weighted spring layout using NetworkX."""
     # NetworkX spring_layout interprets weight as strength (higher = pull closer)
     # Ricci flow increases weights for strong community edges, which is what we want
@@ -235,8 +241,8 @@ def _compute_spring_layout(
 
 
 def _compute_spectral_layout(
-    G: nx.Graph, dim: int, weight_attr: str, **kwargs
-) -> Dict[Any, np.ndarray]:
+    G: LayerGraph[NodeId], dim: int, weight_attr: str, **kwargs
+) -> Dict[NodeId, LayoutCoordinates]:
     """Compute spectral layout adapted to weighted adjacency."""
     # NetworkX spectral_layout uses Laplacian eigenvectors
     # It respects edge weights

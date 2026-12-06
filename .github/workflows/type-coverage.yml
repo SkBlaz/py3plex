@@ -28,13 +28,15 @@ jobs:
     
     - name: Install uv
       run: curl -LsSf https://astral.sh/uv/install.sh | sh
-      timeout-minutes: 5
+      timeout-minutes: 20
     
     - name: Install dependencies
       run: |
         uv venv .venv
         source .venv/bin/activate
-        uv pip install mypy lxml types-six
+        uv pip install "mypy>=1.13" lxml types-six types-tqdm types-PyYAML "typing-extensions>=4.12" \
+          "types-networkx>=3.4,<3.7" "scipy-stubs==1.15.3.0" \
+          "optype==0.9.3" "pandas-stubs==2.2.3.250308"
         # Install minimal dependencies for type checking
         uv pip install numpy scipy networkx matplotlib rdflib tqdm bitarray pandas
       timeout-minutes: 8

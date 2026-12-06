@@ -21,6 +21,13 @@ import networkx as nx
 import numpy as np
 
 from py3plex import __version__
+from py3plex._cli_types import (
+    AggregateArgs, CapabilitiesArgs, CentralityArgs, CheckArgs, CommunityArgs,
+    ConvertArgs, CreateArgs, DynamicsArgs, EmbedArgs, EmbeddingOutput,
+    EmbeddingParameters, LintArgs, LoadArgs,
+    QueryArgs, QuickstartArgs, RunConfigArgs, SelftestArgs, StatsArgs,
+    TutorialArgs, VisualizeArgs,
+)
 from py3plex.core import multinet
 from py3plex.core.nx_compat import nx_write_gpickle
 from py3plex.logging_config import get_logger
@@ -1075,7 +1082,7 @@ Examples:
     return parser
 
 
-def cmd_create(args: argparse.Namespace) -> int:
+def cmd_create(args: CreateArgs) -> int:
     """Create a new multilayer network.
 
     Args:
@@ -1225,7 +1232,7 @@ def cmd_create(args: argparse.Namespace) -> int:
         return 1
 
 
-def cmd_load(args: argparse.Namespace) -> int:
+def cmd_load(args: LoadArgs) -> int:
     """Load and inspect a network.
 
     Args:
@@ -1318,7 +1325,7 @@ def cmd_load(args: argparse.Namespace) -> int:
         return 1
 
 
-def cmd_community(args: argparse.Namespace) -> int:
+def cmd_community(args: CommunityArgs) -> int:
     """Detect communities in the network.
 
     Args:
@@ -1415,7 +1422,7 @@ def cmd_community(args: argparse.Namespace) -> int:
         return 1
 
 
-def cmd_centrality(args: argparse.Namespace) -> int:
+def cmd_centrality(args: CentralityArgs) -> int:
     """Compute node centrality measures.
 
     Args:
@@ -1487,7 +1494,7 @@ def cmd_centrality(args: argparse.Namespace) -> int:
         return 1
 
 
-def cmd_stats(args: argparse.Namespace) -> int:
+def cmd_stats(args: StatsArgs) -> int:
     """Compute multilayer network statistics.
 
     Args:
@@ -1604,7 +1611,7 @@ def cmd_stats(args: argparse.Namespace) -> int:
         return 1
 
 
-def cmd_visualize(args: argparse.Namespace) -> int:
+def cmd_visualize(args: VisualizeArgs) -> int:
     """Visualize the multilayer network.
 
     Args:
@@ -1677,7 +1684,7 @@ def cmd_visualize(args: argparse.Namespace) -> int:
         return 1
 
 
-def cmd_aggregate(args: argparse.Namespace) -> int:
+def cmd_aggregate(args: AggregateArgs) -> int:
     """Aggregate multilayer network into single layer.
 
     Args:
@@ -1719,7 +1726,7 @@ def cmd_aggregate(args: argparse.Namespace) -> int:
         return 1
 
 
-def cmd_convert(args: argparse.Namespace) -> int:
+def cmd_convert(args: ConvertArgs) -> int:
     """Convert network between different formats.
 
     Args:
@@ -1767,7 +1774,7 @@ def cmd_convert(args: argparse.Namespace) -> int:
         return 1
 
 
-def cmd_query(args: argparse.Namespace) -> int:
+def cmd_query(args: QueryArgs) -> int:
     """Execute DSL queries on networks with Unix piping support.
 
     Args:
@@ -1920,7 +1927,7 @@ def cmd_query(args: argparse.Namespace) -> int:
         return 1
 
 
-def cmd_dsl_lint(args: argparse.Namespace) -> int:
+def cmd_dsl_lint(args: LintArgs) -> int:
     """Lint and analyze DSL queries.
     
     Args:
@@ -2061,7 +2068,7 @@ def cmd_help(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_selftest(args: argparse.Namespace) -> int:
+def cmd_selftest(args: SelftestArgs) -> int:
     """Run self-test to verify installation and core functionality.
 
     Args:
@@ -3043,7 +3050,7 @@ def cmd_selftest(args: argparse.Namespace) -> int:
         return 1
 
 
-def cmd_quickstart(args: argparse.Namespace) -> int:
+def cmd_quickstart(args: QuickstartArgs) -> int:
     """Run quickstart demo - creates a tiny demo graph and demonstrates basic operations.
 
     Args:
@@ -3267,7 +3274,7 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
         return 1
 
 
-def cmd_capabilities(args: argparse.Namespace) -> int:
+def cmd_capabilities(args: CapabilitiesArgs) -> int:
     """Show the runtime capability report.
 
     Args:
@@ -3375,7 +3382,7 @@ def cmd_capabilities(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_check(args: argparse.Namespace) -> int:
+def cmd_check(args: CheckArgs) -> int:
     """Lint and validate a graph data file.
 
     Args:
@@ -3422,7 +3429,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         return 1
 
 
-def cmd_run_config(args: argparse.Namespace) -> int:
+def cmd_run_config(args: RunConfigArgs) -> int:
     """Run workflow from configuration file.
 
     Args:
@@ -3507,7 +3514,7 @@ def _create_tutorial_network() -> "multinet.multi_layer_network":
     return network
 
 
-def cmd_tutorial(args: argparse.Namespace) -> int:
+def cmd_tutorial(args: TutorialArgs) -> int:
     """Run interactive tutorial mode to learn py3plex step by step.
 
     Args:
@@ -3923,7 +3930,7 @@ hairball_plot(graph, network_colors)
         return 1
 
 
-def cmd_dynamics(args: argparse.Namespace) -> int:
+def cmd_dynamics(args: DynamicsArgs) -> int:
     """Run epidemic dynamics simulations on a network.
 
     Args:
@@ -4023,7 +4030,7 @@ def cmd_dynamics(args: argparse.Namespace) -> int:
         return 1
 
 
-def cmd_embed(args: argparse.Namespace) -> int:
+def cmd_embed(args: EmbedArgs) -> int:
     """Learn node embeddings from a network.
 
     Args:
@@ -4043,7 +4050,7 @@ def cmd_embed(args: argparse.Namespace) -> int:
             print(f"Network loaded: {net.core_network.number_of_nodes()} nodes, {net.core_network.number_of_edges()} edges")
 
         # Prepare embedding parameters
-        embed_params = {
+        embed_params: EmbeddingParameters = {
             "method": args.algorithm,
             "dimensions": args.dimensions,
             "walk_length": args.walk_length,
@@ -4099,7 +4106,7 @@ def cmd_embed(args: argparse.Namespace) -> int:
             node_list = list(embeddings.keys())
 
         # Convert to output format
-        output_data = {
+        output_data: EmbeddingOutput = {
             "algorithm": args.algorithm,
             "parameters": {
                 "dimensions": args.dimensions,

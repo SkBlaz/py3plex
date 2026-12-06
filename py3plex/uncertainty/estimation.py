@@ -6,7 +6,7 @@ in network statistics via resampling or perturbation strategies.
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple, TypeVar, Union
 
 import inspect
 import random
@@ -19,21 +19,27 @@ from py3plex.robustness.experiments import estimate_metric_distribution
 
 from .types import ResamplingStrategy, StatSeries
 from .context import get_uncertainty_config
+from py3plex.core.types import NodeId
+from py3plex._numeric_types import BoolArray, FloatArray, RealArray, Score
+
+MetricSample = Union[Dict[NodeId, Score], Score, RealArray, BoolArray]
+UncertaintyResult = Union[StatSeries[NodeId], StatSeries[int], float]
+_Result = TypeVar("_Result")
 
 
 _LEGACY_SEED_LOCK = RLock()
 
 
 def estimate_uncertainty(
-    network: multinet.multi_layer_network,
-    metric_fn: Callable[[multinet.multi_layer_network], Union[Dict[Any, float], float, np.ndarray]],
+    network: multinet.multi_layer_network[NodeId],
+    metric_fn: Callable[[multinet.multi_layer_network[NodeId]], MetricSample[NodeId]],
     *,
     n_runs: Optional[int] = None,
     resampling: Optional[ResamplingStrategy] = None,
     random_seed: Optional[int] = None,
     perturbation_params: Optional[Dict[str, Any]] = None,
     ci: float = 0.95,
-) -> Union[StatSeries, float]:
+) -> UncertaintyResult[NodeId]:
     """Estimate uncertainty for a network statistic.
     
     This is the main entry point for adding uncertainty to any statistic.
@@ -140,12 +146,12 @@ def estimate_uncertainty(
 
 
 def _estimate_via_seeds(
-    network: multinet.multi_layer_network,
-    metric_fn: Callable,
+    network: multinet.multi_layer_network[NodeId],
+    metric_fn: Callable[[multinet.multi_layer_network[NodeId]], MetricSample[NodeId]],
     n_runs: int,
     rng: np.random.Generator,
     ci: float = 0.95,
-) -> Union[StatSeries, float]:
+) -> UncertaintyResult[NodeId]:
     """Run a metric with independently derived seeds."""
     samples = [
         _call_with_seed(metric_fn, (network,), int(rng.integers(0, 2**32)))
@@ -154,7 +160,9 @@ def _estimate_via_seeds(
     return _aggregate_samples(samples, ci)
 
 
-def _call_with_seed(metric_fn, args, seed):
+def _call_with_seed(
+    metric_fn: Callable[..., _Result], args: Tuple[Any, ...], seed: int
+) -> _Result:
     try:
         parameters = inspect.signature(metric_fn).parameters
     except (TypeError, ValueError):
@@ -181,13 +189,13 @@ def _call_with_seed(metric_fn, args, seed):
 
 
 def _estimate_via_perturbation(
-    network: multinet.multi_layer_network,
-    metric_fn: Callable,
+    network: multinet.multi_layer_network[NodeId],
+    metric_fn: Callable[[multinet.multi_layer_network[NodeId]], MetricSample[NodeId]],
     n_runs: int,
     rng: np.random.Generator,
     perturbation_params: Optional[Dict[str, Any]] = None,
     ci: float = 0.95,
-) -> Union[StatSeries, float]:
+) -> UncertaintyResult[NodeId]:
     """Estimate uncertainty via network perturbations.
     
     This strategy perturbs the network structure (drop edges/nodes) and
@@ -232,8 +240,8 @@ def _estimate_via_perturbation(
 
 
 def _aggregate_samples(
-    samples: List[Union[Dict, float, np.ndarray]], ci: float = 0.95
-) -> Union[StatSeries, float]:
+    samples: List[MetricSample[NodeId]], ci: float = 0.95
+) -> UncertaintyResult[NodeId]:
     """Aggregate samples into StatSeries or scalar with uncertainty info.
     
     Parameters
@@ -259,7 +267,7 @@ def _aggregate_samples(
     if isinstance(first, dict):
         # Per-node statistics - return StatSeries
         # Get all nodes that appear in any sample
-        all_nodes = set()
+        all_nodes: Set[NodeId] = set()
         for s in samples:
             if isinstance(s, dict):
                 all_nodes.update(s.keys())
@@ -268,7 +276,7 @@ def _aggregate_samples(
         n = len(index)
         
         # Build matrix of values: (n_samples, n_nodes)
-        values = np.zeros((len(samples), n))
+        values: FloatArray = np.zeros((len(samples), n))
         for i, sample in enumerate(samples):
             if isinstance(sample, dict):
                 for j, node in enumerate(index):
@@ -290,23 +298,23 @@ def _aggregate_samples(
     
     elif isinstance(first, (int, float, np.number)):
         # Scalar statistics - return float (mean)
-        values = np.array([float(s) for s in samples], dtype=float)
-        return float(np.mean(values))
+        scalar_values = np.array([float(s) for s in samples], dtype=float)
+        return float(np.mean(scalar_values))
     
     elif isinstance(first, np.ndarray):
         # Array statistics - return StatSeries with integer index
         # Assume all samples have the same shape
         n = len(first)
-        index = list(range(n))
+        array_index = list(range(n))
         
-        values = np.array([np.asarray(s) for s in samples])
+        array_values = np.array([np.asarray(s) for s in samples])
         
-        mean = np.mean(values, axis=0)
-        std = np.std(values, axis=0)
-        lower, upper = np.quantile(values, [tail, 1 - tail], axis=0)
+        mean = np.mean(array_values, axis=0)
+        std = np.std(array_values, axis=0)
+        lower, upper = np.quantile(array_values, [tail, 1 - tail], axis=0)
         
         return StatSeries(
-            index=index,
+            index=array_index,
             mean=mean,
             std=std,
             quantiles={tail: lower, 1 - tail: upper},
@@ -321,13 +329,13 @@ def _aggregate_samples(
 
 
 def _estimate_via_stratified_perturbation(
-    network: multinet.multi_layer_network,
-    metric_fn: Callable,
+    network: multinet.multi_layer_network[NodeId],
+    metric_fn: Callable[[multinet.multi_layer_network[NodeId]], MetricSample[NodeId]],
     n_runs: int,
     rng: np.random.Generator,
     perturbation_params: Optional[Dict[str, Any]] = None,
     ci: float = 0.95,
-) -> Union[StatSeries, float]:
+) -> UncertaintyResult[NodeId]:
     """Estimate uncertainty via stratified network perturbations.
     
     This strategy perturbs the network while preserving key structural
@@ -363,7 +371,9 @@ def _estimate_via_stratified_perturbation(
         compute_composite_strata,
     )
 
-    def _with_stratification_meta(result, spec, n_strata):
+    def _with_stratification_meta(
+        result: UncertaintyResult[NodeId], spec: StratificationSpec, n_strata: int
+    ) -> UncertaintyResult[NodeId]:
         if isinstance(result, StatSeries):
             result.meta["stratification"] = spec.to_dict()
             result.meta["n_strata"] = n_strata
@@ -385,7 +395,7 @@ def _estimate_via_stratified_perturbation(
 
     fallback_rng_state = copy.deepcopy(rng.bit_generator.state)
 
-    def _fallback_rng():
+    def _fallback_rng() -> np.random.Generator:
         fallback_rng = np.random.default_rng()
         fallback_rng.bit_generator.state = copy.deepcopy(fallback_rng_state)
         return fallback_rng
@@ -502,7 +512,7 @@ def _estimate_via_stratified_perturbation(
     # Use deterministic seed spawning for reproducibility
     stratum_seeds = seed_seq.spawn(len(strata))
     
-    all_samples: List[Union[Dict, float, np.ndarray]] = []
+    all_samples: List[MetricSample[NodeId]] = []
     
     for (stratum_key, stratum_items), stratum_seed_seq in zip(
         sorted(strata.items()), stratum_seeds
@@ -523,8 +533,8 @@ def _estimate_via_stratified_perturbation(
             
             # Compute metric on perturbed network
             try:
-                result = metric_fn(perturbed_net)
-                all_samples.append(result)
+                sample_result = metric_fn(perturbed_net)
+                all_samples.append(sample_result)
             except (ValueError, RuntimeError, ZeroDivisionError):
                 # Expected errors during perturbation (empty network, disconnected graph, etc.)
                 # Skip this sample and continue

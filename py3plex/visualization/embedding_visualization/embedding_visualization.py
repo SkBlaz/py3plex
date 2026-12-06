@@ -1,11 +1,19 @@
 # embedding
+from __future__ import annotations
+
+from typing import Any, Mapping, Optional
+
 import matplotlib.pyplot as plt
 import pandas as pd
 import numpy as np
 from sklearn.manifold import TSNE
 
 
-def visualize_embedding(multinet, labels=None, verbose=True):
+def visualize_embedding(
+    multinet: Any,
+    labels: Optional[Mapping[Any, str]] = None,
+    verbose: bool = True,
+) -> None:
     embedding = multinet.embedding
     X = embedding[0]
     indices = embedding[1]

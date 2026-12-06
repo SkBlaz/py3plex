@@ -23,7 +23,7 @@ from .node_ranking import modularity, sparse_page_rank, stochastic_normalization
 global _RANK_GRAPH
 
 
-def page_rank_kernel(index_row):
+def page_rank_kernel(index_row: int) -> tuple[int, np.ndarray]:
     """Compute normalized PageRank vector for a given node.
     
     Args:
@@ -53,16 +53,16 @@ def page_rank_kernel(index_row):
 
 
 def NoRC_communities_main(
-    input_graph,
-    clustering_scheme="hierarchical",
-    max_com_num=100,
-    verbose=False,
-    parallel_step=None,
-    prob_threshold=0.0005,
-    community_range=None,
-    fine_range=3,
-    lag_threshold=10,
-):
+    input_graph: nx.Graph,
+    clustering_scheme: str = "hierarchical",
+    max_com_num: int = 100,
+    verbose: bool = False,
+    parallel_step: int | None = None,
+    prob_threshold: float = 0.0005,
+    community_range: list[int] | None = None,
+    fine_range: int = 3,
+    lag_threshold: int = 10,
+) -> dict[object, list[object]] | None:
     if community_range is None:
         community_range = [1, 3, 5, 7, 11, 20, 40, 50, 100, 200, 300]
     

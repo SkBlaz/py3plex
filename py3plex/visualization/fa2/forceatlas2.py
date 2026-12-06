@@ -20,6 +20,7 @@
 
 import random
 import time
+from typing import Any, Optional, Sequence
 
 import numpy
 import scipy
@@ -31,18 +32,18 @@ from . import fa2util
 
 
 class Timer:
-    def __init__(self, name="Timer"):
+    def __init__(self, name: str = "Timer") -> None:
         self.name = name
         self.start_time = 0.0
         self.total_time = 0.0
 
-    def start(self):
+    def start(self) -> None:
         self.start_time = time.time()
 
-    def stop(self):
+    def stop(self) -> None:
         self.total_time += time.time() - self.start_time
 
-    def display(self):
+    def display(self) -> None:
         print(self.name, " took ", f"{self.total_time:.2f}", " seconds")
 
 
@@ -50,22 +51,22 @@ class ForceAtlas2:
     def __init__(
         self,
         # Behavior alternatives
-        outboundAttractionDistribution=False,  # Dissuade hubs
-        linLogMode=False,  # NOT IMPLEMENTED
-        adjustSizes=False,  # Prevent overlap (NOT IMPLEMENTED)
-        edgeWeightInfluence=1.0,
+        outboundAttractionDistribution: bool = False,  # Dissuade hubs
+        linLogMode: bool = False,  # NOT IMPLEMENTED
+        adjustSizes: bool = False,  # Prevent overlap (NOT IMPLEMENTED)
+        edgeWeightInfluence: float = 1.0,
         # Performance
-        jitterTolerance=1.0,  # Tolerance
-        barnesHutOptimize=True,
-        barnesHutTheta=1.2,
-        multiThreaded=False,  # NOT IMPLEMENTED
+        jitterTolerance: float = 1.0,  # Tolerance
+        barnesHutOptimize: bool = True,
+        barnesHutTheta: float = 1.2,
+        multiThreaded: bool = False,  # NOT IMPLEMENTED
         # Tuning
-        scalingRatio=2.0,
-        strongGravityMode=False,
-        gravity=1.0,
+        scalingRatio: float = 2.0,
+        strongGravityMode: bool = False,
+        gravity: float = 1.0,
         # Log
-        verbose=True,
-    ):
+        verbose: bool = True,
+    ) -> None:
         assert (
             linLogMode == adjustSizes == multiThreaded is False
         ), "You selected a feature that has not been implemented yet..."
@@ -84,9 +85,9 @@ class ForceAtlas2:
     def init(
         self,
         # a graph in 2D numpy ndarray format (or) scipy sparse matrix format
-        G,
-        pos=None,  # Array of initial positions
-    ):
+        G: numpy.ndarray | scipy.sparse.spmatrix,
+        pos: Optional[numpy.ndarray] = None,  # Array of initial positions
+    ) -> tuple[list[Any], list[Any]]:
         isSparse = False
         if isinstance(G, numpy.ndarray):
             # Check our assumptions
@@ -161,10 +162,10 @@ class ForceAtlas2:
     def forceatlas2(
         self,
         # a graph in 2D numpy ndarray format (or) scipy sparse matrix format
-        G,
-        pos=None,  # Array of initial positions
-        iterations=30,  # Number of times to iterate the main loop
-    ):
+        G: numpy.ndarray | scipy.sparse.spmatrix,
+        pos: Optional[numpy.ndarray] = None,  # Array of initial positions
+        iterations: int = 30,  # Number of times to iterate the main loop
+    ) -> dict[object, tuple[float, float]]:
         # Initializing, initAlgo()
         # ================================================================
 
@@ -258,7 +259,12 @@ class ForceAtlas2:
     #
     # This function returns a NetworkX layout, which is really just a
     # dictionary of node positions (2D X-Y tuples) indexed by the node name.
-    def forceatlas2_networkx_layout(self, G, pos=None, iterations=100):
+    def forceatlas2_networkx_layout(
+        self,
+        G: Any,
+        pos: Optional[numpy.ndarray] = None,
+        iterations: int = 100,
+    ) -> dict[object, tuple[float, float]]:
         import networkx
 
         assert isinstance(G, networkx.classes.graph.Graph), "Not a networkx graph"
@@ -276,7 +282,13 @@ class ForceAtlas2:
     # A layout for igraph.
     #
     # This function returns an igraph layout
-    def forceatlas2_igraph_layout(self, G, pos=None, iterations=100, weight_attr=None):
+    def forceatlas2_igraph_layout(
+        self,
+        G: Any,
+        pos: Optional[numpy.ndarray] = None,
+        iterations: int = 100,
+        weight_attr: Optional[str] = None,
+    ) -> dict[object, tuple[float, float]]:
 
         import igraph
         from scipy.sparse import csr_matrix

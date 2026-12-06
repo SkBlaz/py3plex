@@ -13,14 +13,18 @@ Features:
 Authors: py3plex contributors
 Date: 2025
 """
+from __future__ import annotations
 
 import functools
 import hashlib
 import weakref
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Generic, Optional, Tuple, TypeVar, Union, overload
+
+_Receiver = TypeVar("_Receiver")
+_Result = TypeVar("_Result")
 
 
-class LazyProperty:
+class LazyProperty(Generic[_Receiver, _Result]):
     """Descriptor for lazy property evaluation.
     
     A lazy property is computed once on first access and cached thereafter.
@@ -33,25 +37,36 @@ class LazyProperty:
         ...         return compute_expensive_matrix()
     """
     
-    def __init__(self, func: Callable) -> None:
+    def __init__(self, func: Callable[[_Receiver], _Result]) -> None:
         self.func = func
         self.name = func.__name__
         
-    def __get__(self, obj: Any, objtype: Optional[type] = None) -> Any:
+    @overload
+    def __get__(
+        self, obj: None, objtype: Optional[type] = None
+    ) -> LazyProperty[_Receiver, _Result]: ...
+
+    @overload
+    def __get__(self, obj: _Receiver, objtype: Optional[type] = None) -> _Result: ...
+
+    def __get__(
+        self, obj: Optional[_Receiver], objtype: Optional[type] = None
+    ) -> Union[LazyProperty[_Receiver, _Result], _Result]:
         if obj is None:
             return self
         
         # Check if value is already cached
         cache_attr = f"_lazy_{self.name}"
         if hasattr(obj, cache_attr):
-            return getattr(obj, cache_attr)
+            cached: _Result = getattr(obj, cache_attr)
+            return cached
         
         # Compute and cache the value
         value = self.func(obj)
         setattr(obj, cache_attr, value)
         return value
     
-    def __set__(self, obj: Any, value: Any) -> None:
+    def __set__(self, obj: _Receiver, value: _Result) -> None:
         # Allow manual setting of the cached value
         cache_attr = f"_lazy_{self.name}"
         setattr(obj, cache_attr, value)
@@ -60,13 +75,13 @@ class LazyProperty:
 class _IdentityKey:
     """Hash a receiver by identity, keeping it alive while its entry is cached."""
 
-    def __init__(self, obj: Any) -> None:
+    def __init__(self, obj: object) -> None:
         self.obj = obj
 
     def __hash__(self) -> int:
         return id(self.obj)
 
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> bool:
         return isinstance(other, _IdentityKey) and self.obj is other.obj
 
 
@@ -121,7 +136,9 @@ class CacheManager:
         elif cache_name in self._caches:
             self._caches[cache_name].clear()
     
-    def cached_method(self, cache_name: str = "default") -> Callable:
+    def cached_method(
+        self, cache_name: str = "default"
+    ) -> Callable[[Callable[..., _Result]], Callable[..., _Result]]:
         """Decorator for caching method results.
         
         Args:
@@ -137,9 +154,9 @@ class CacheManager:
         """
         cache_manager = self  # Capture the cache manager instance
         
-        def decorator(func: Callable) -> Callable:
+        def decorator(func: Callable[..., _Result]) -> Callable[..., _Result]:
             @functools.wraps(func)
-            def wrapper(obj_self, *args, **kwargs):
+            def wrapper(obj_self: object, *args: Any, **kwargs: Any) -> _Result:
                 # Scope results to the method and receiver as well as its arguments.
                 # Retaining the receiver prevents reuse of its identity after GC.
                 cache_key = (
@@ -151,7 +168,8 @@ class CacheManager:
                 
                 # Check if result is cached
                 if cache_key in cache:
-                    return cache[cache_key]
+                    cached: _Result = cache[cache_key]
+                    return cached
                 
                 # Compute and cache result
                 result = func(obj_self, *args, **kwargs)
@@ -168,7 +186,9 @@ class CacheManager:
             return wrapper
         return decorator
     
-    def _generate_cache_key(self, func_name: str, args: Tuple, kwargs: Dict) -> str:
+    def _generate_cache_key(
+        self, func_name: str, args: Tuple[object, ...], kwargs: Dict[str, object]
+    ) -> str:
         """Generate a unique cache key from function name and arguments.
         
         Args:
@@ -204,7 +224,9 @@ class CacheManager:
         return {name: len(cache) for name, cache in self._caches.items()}
 
 
-def cached_property(cache_name: str = "default"):
+def cached_property(
+    cache_name: str = "default",
+) -> Callable[[Callable[[_Receiver], _Result]], property]:
     """Decorator for caching property-like methods.
     
     Similar to @property but with caching that persists until explicitly cleared.
@@ -221,17 +243,18 @@ def cached_property(cache_name: str = "default"):
         ...     def spring_layout(self):
         ...         return compute_spring_layout(self)
     """
-    def decorator(func: Callable) -> property:
+    def decorator(func: Callable[[_Receiver], _Result]) -> property:
         cache_attr = f"_cache_{func.__name__}"
         
         @functools.wraps(func)
-        def getter(self):
+        def getter(self: _Receiver) -> _Result:
             if not hasattr(self, cache_attr):
                 value = func(self)
                 setattr(self, cache_attr, value)
-            return getattr(self, cache_attr)
+            cached: _Result = getattr(self, cache_attr)
+            return cached
         
-        def deleter(self):
+        def deleter(self: _Receiver) -> None:
             if hasattr(self, cache_attr):
                 delattr(self, cache_attr)
         
@@ -240,7 +263,9 @@ def cached_property(cache_name: str = "default"):
     return decorator
 
 
-def invalidate_caches(*cache_names: str):
+def invalidate_caches(
+    *cache_names: str,
+) -> Callable[[Callable[..., _Result]], Callable[..., _Result]]:
     """Decorator to invalidate caches when a method modifies the network.
     
     Use this decorator on methods that modify the network structure
@@ -259,9 +284,9 @@ def invalidate_caches(*cache_names: str):
         ...     def add_edge(self, u, v):
         ...         self.graph.add_edge(u, v)
     """
-    def decorator(func: Callable) -> Callable:
+    def decorator(func: Callable[..., _Result]) -> Callable[..., _Result]:
         @functools.wraps(func)
-        def wrapper(self, *args, **kwargs):
+        def wrapper(self: Any, *args: Any, **kwargs: Any) -> _Result:
             # Execute the original function
             result = func(self, *args, **kwargs)
             

@@ -1,5 +1,9 @@
 # set of routines for validation of the PPR-based classification
 
+from __future__ import annotations
+
+from typing import Any, Optional, Sequence
+
 import time
 
 import numpy as np
@@ -14,7 +18,10 @@ from sklearn.svm import SVC
 from py3plex.algorithms.node_ranking import run_PPR
 
 
-def construct_PPR_matrix(graph_matrix, parallel=False):
+def construct_PPR_matrix(
+    graph_matrix: Any,
+    parallel: bool = False,
+) -> np.ndarray:
     """
     PPR matrix is the matrix of features used for classification --- this is the spatially intense version of the classifier
     """
@@ -40,7 +47,11 @@ def construct_PPR_matrix(graph_matrix, parallel=False):
     return vectors
 
 
-def construct_PPR_matrix_targets(graph_matrix, targets, parallel=False):
+def construct_PPR_matrix_targets(
+    graph_matrix: Any,
+    targets: Sequence[Any],
+    parallel: bool = False,
+) -> np.ndarray:
 
     n = graph_matrix.shape[1]
     vectors = np.empty((len(targets), n))
@@ -54,15 +65,15 @@ def construct_PPR_matrix_targets(graph_matrix, targets, parallel=False):
 
 
 def validate_ppr(
-    core_network,
-    labels,
-    dataset_name="test",
-    repetitions=5,
-    random_seed=123,
-    multiclass_classifier=None,
-    target_nodes=None,
-    parallel=False,
-):
+    core_network: Any,
+    labels: np.ndarray,
+    dataset_name: str = "test",
+    repetitions: int = 5,
+    random_seed: int = 123,
+    multiclass_classifier: Optional[Any] = None,
+    target_nodes: Optional[Sequence[Any]] = None,
+    parallel: bool = False,
+) -> pd.DataFrame:
     """
     The main validation class --- use this to obtain CV results!
     """

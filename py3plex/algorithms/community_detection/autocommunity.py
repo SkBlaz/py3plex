@@ -39,16 +39,21 @@ Example Usage:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple, Callable
+from typing import Any, Dict, Generic, List, Optional, Tuple, Callable, TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
 
 from py3plex.exceptions import AlgorithmError
+from py3plex.core.types import NodeId, NodeReplica
+from py3plex._numeric_types import RealArray
+
+if TYPE_CHECKING:
+    from py3plex.core.multinet import multi_layer_network
 
 
 @dataclass
-class CommunityStats:
+class CommunityStats(Generic[NodeId]):
     """Statistics about community structure with uncertainty quantification.
     
     Attributes:
@@ -68,14 +73,14 @@ class CommunityStats:
     n_communities: int
     community_sizes: List[int]
     community_sizes_ci: Optional[Tuple[List[float], List[float]]] = None
-    node_confidence: Optional[Dict[Any, float]] = None
-    node_entropy: Optional[Dict[Any, float]] = None
-    node_margin: Optional[Dict[Any, float]] = None
-    membership_probs: Optional[Dict[Any, np.ndarray]] = None
-    co_assignment_matrix: Optional[np.ndarray] = None
+    node_confidence: Optional[Dict[NodeId, float]] = None
+    node_entropy: Optional[Dict[NodeId, float]] = None
+    node_margin: Optional[Dict[NodeId, float]] = None
+    membership_probs: Optional[Dict[NodeId, RealArray]] = None
+    co_assignment_matrix: Optional[RealArray] = None
     stability_score: Optional[float] = None
     coverage: Optional[float] = None
-    orphan_nodes: Optional[List[Any]] = None
+    orphan_nodes: Optional[List[NodeId]] = None
     
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for serialization."""
@@ -111,8 +116,8 @@ class AutoCommunityResult:
     algorithms_tested: List[str]
     pareto_front: List[str]
     selected: str
-    consensus_partition: Dict[Tuple[Any, Any], int]
-    community_stats: CommunityStats
+    consensus_partition: Dict[NodeReplica, int]
+    community_stats: CommunityStats[NodeReplica]
     evaluation_matrix: pd.DataFrame
     diagnostics: Dict[str, Any]
     provenance: Dict[str, Any]
@@ -411,7 +416,7 @@ class AutoCommunity:
         self._racer_config = racer_config if racer_config else None
         return self
     
-    def execute(self, network: Any) -> AutoCommunityResult:
+    def execute(self, network: multi_layer_network[NodeReplica]) -> AutoCommunityResult:
         """Execute AutoCommunity meta-algorithm.
         
         Args:

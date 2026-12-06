@@ -1,5 +1,9 @@
 # some misc functions for embeddings
 
+from __future__ import annotations
+
+from typing import Any, Mapping, Optional
+
 try:  # try to import the parallel variation
     import multiprocessing as mp
 
@@ -19,7 +23,11 @@ except ImportError:
 import pandas as pd
 
 
-def get_2d_coordinates_tsne(multinet, output_format="json", verbose=True):
+def get_2d_coordinates_tsne(
+    multinet: Any,
+    output_format: str = "json",
+    verbose: bool = True,
+) -> object:
 
     embedding = multinet.embedding
     X = embedding[0]
@@ -52,7 +60,9 @@ def get_2d_coordinates_tsne(multinet, output_format="json", verbose=True):
         return None
 
 
-def layout_positions_to_json(position_dict):
+def layout_positions_to_json(
+    position_dict: Mapping[Any, tuple[float, float]],
+) -> list[dict[str, object]]:
 
     outlist = []
     for k, v in position_dict.items():

@@ -7,11 +7,12 @@ helper to chain perturbations together.
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Dict, Hashable, List, Protocol, Set, Tuple
 
 import numpy as np
 
 from py3plex.core import multinet
+from py3plex.core.types import NodeId
 
 
 class Perturbation(Protocol):
@@ -23,9 +24,9 @@ class Perturbation(Protocol):
 
     def apply(
         self,
-        network: multinet.multi_layer_network,
+        network: multinet.multi_layer_network[NodeId],
         rng: np.random.Generator,
-    ) -> multinet.multi_layer_network:
+    ) -> multinet.multi_layer_network[NodeId]:
         """Apply the perturbation to a network.
 
         Args:
@@ -58,9 +59,9 @@ class EdgeDrop:
 
     def apply(
         self,
-        network: multinet.multi_layer_network,
+        network: multinet.multi_layer_network[NodeId],
         rng: np.random.Generator,
-    ) -> multinet.multi_layer_network:
+    ) -> multinet.multi_layer_network[NodeId]:
         """Apply edge drop perturbation.
 
         Args:
@@ -70,7 +71,7 @@ class EdgeDrop:
         Returns:
             A new multi_layer_network with edges randomly dropped.
         """
-        new_net = multinet.multi_layer_network(
+        new_net: multinet.multi_layer_network[NodeId] = multinet.multi_layer_network(
             directed=network.directed,
             network_type=network.network_type,
             verbose=False,
@@ -80,7 +81,7 @@ class EdgeDrop:
         new_net._initiate_network()
 
         # Collect edges to keep (preserve edge attributes)
-        kept_edges: list[dict] = []
+        kept_edges: List[Dict[str, object]] = []
         for edge in network.get_edges(data=True):
             if len(edge) == 3:
                 source_node, target_node, edge_data = edge
@@ -146,9 +147,9 @@ class EdgeAdd:
 
     def apply(
         self,
-        network: multinet.multi_layer_network,
+        network: multinet.multi_layer_network[NodeId],
         rng: np.random.Generator,
-    ) -> multinet.multi_layer_network:
+    ) -> multinet.multi_layer_network[NodeId]:
         """Apply edge add perturbation.
 
         Args:
@@ -158,7 +159,7 @@ class EdgeAdd:
         Returns:
             A new multi_layer_network with edges randomly added.
         """
-        new_net = multinet.multi_layer_network(
+        new_net: multinet.multi_layer_network[NodeId] = multinet.multi_layer_network(
             directed=network.directed,
             network_type=network.network_type,
             verbose=False,
@@ -168,8 +169,8 @@ class EdgeAdd:
         new_net._initiate_network()
 
         # Copy all existing edges
-        edges_to_add: list[dict] = []
-        existing_edge_set = set()
+        edges_to_add: List[Dict[str, object]] = []
+        existing_edge_set: Set[Tuple[NodeId, NodeId]] = set()
 
         for edge in network.get_edges(data=True):
             if len(edge) == 3:
@@ -194,7 +195,7 @@ class EdgeAdd:
                 existing_edge_set.add((target_node, source_node))
 
         # Group nodes by layer
-        nodes_by_layer: dict = {}
+        nodes_by_layer: Dict[Hashable, List[NodeId]] = {}
         for node in network.get_nodes():
             layer = node[1] if isinstance(node, tuple) else None
             if layer not in nodes_by_layer:
@@ -276,9 +277,9 @@ class NodeDrop:
 
     def apply(
         self,
-        network: multinet.multi_layer_network,
+        network: multinet.multi_layer_network[NodeId],
         rng: np.random.Generator,
-    ) -> multinet.multi_layer_network:
+    ) -> multinet.multi_layer_network[NodeId]:
         """Apply node drop perturbation.
 
         Args:
@@ -288,7 +289,7 @@ class NodeDrop:
         Returns:
             A new multi_layer_network with nodes randomly dropped.
         """
-        new_net = multinet.multi_layer_network(
+        new_net: multinet.multi_layer_network[NodeId] = multinet.multi_layer_network(
             directed=network.directed,
             network_type=network.network_type,
             verbose=False,
@@ -298,15 +299,15 @@ class NodeDrop:
         new_net._initiate_network()
 
         # Decide which nodes to keep
-        kept_nodes = set()
-        kept_node_attrs: dict = {}
+        kept_nodes: Set[NodeId] = set()
+        kept_node_attrs: Dict[NodeId, Dict[str, object]] = {}
         for node, attrs in network.get_nodes(data=True):
             if rng.random() >= self.p:  # Keep with probability (1 - p)
                 kept_nodes.add(node)
                 kept_node_attrs[node] = attrs or {}
 
         # Collect edges where both endpoints are kept
-        kept_edges: list[dict] = []
+        kept_edges: List[Dict[str, object]] = []
         for edge in network.get_edges(data=True):
             if len(edge) == 3:
                 source_node, target_node, edge_data = edge
@@ -341,14 +342,14 @@ class NodeDrop:
 class _ComposedPerturbation:
     """Internal class for composed perturbations."""
 
-    def __init__(self, perturbations: tuple) -> None:
+    def __init__(self, perturbations: Tuple[Perturbation, ...]) -> None:
         self._perturbations = list(perturbations)
 
     def apply(
         self,
-        network: multinet.multi_layer_network,
+        network: multinet.multi_layer_network[NodeId],
         rng: np.random.Generator,
-    ) -> multinet.multi_layer_network:
+    ) -> multinet.multi_layer_network[NodeId]:
         """Apply all perturbations in sequence.
 
         Args:

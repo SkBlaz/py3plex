@@ -9,6 +9,7 @@ import os
 from typing import List, Tuple
 
 from py3plex.core.multinet import multi_layer_network
+from py3plex.core.types import NodeReplica
 
 
 def get_data_dir() -> str:
@@ -53,7 +54,7 @@ def list_datasets() -> List[Tuple[str, str]]:
     return datasets
 
 
-def load_aarhus_cs(directed: bool = False) -> multi_layer_network:
+def load_aarhus_cs(directed: bool = False) -> multi_layer_network[NodeReplica]:
     """
     Load the Aarhus CS department social network.
 
@@ -102,7 +103,7 @@ def load_aarhus_cs(directed: bool = False) -> multi_layer_network:
             "The bundled dataset may not have been installed correctly."
         )
 
-    network = multi_layer_network(network_type="multiplex").load_network(
+    network: multi_layer_network[NodeReplica] = multi_layer_network(network_type="multiplex").load_network(
         edges_file,
         input_type="multiedgelist",
         directed=directed
@@ -111,7 +112,7 @@ def load_aarhus_cs(directed: bool = False) -> multi_layer_network:
     return network
 
 
-def load_synthetic_multilayer(directed: bool = False) -> multi_layer_network:
+def load_synthetic_multilayer(directed: bool = False) -> multi_layer_network[NodeReplica]:
     """
     Load a synthetic multilayer network.
 
@@ -148,7 +149,7 @@ def load_synthetic_multilayer(directed: bool = False) -> multi_layer_network:
             "The bundled dataset may not have been installed correctly."
         )
 
-    network = multi_layer_network(network_type="multilayer").load_network(
+    network: multi_layer_network[NodeReplica] = multi_layer_network(network_type="multilayer").load_network(
         edges_file,
         input_type="multiedgelist",
         directed=directed
@@ -157,7 +158,7 @@ def load_synthetic_multilayer(directed: bool = False) -> multi_layer_network:
     return network
 
 
-def fetch_multilayer(name: str, directed: bool = False) -> multi_layer_network:
+def fetch_multilayer(name: str, directed: bool = False) -> multi_layer_network[NodeReplica]:
     """
     Fetch a multilayer dataset by name (scikit-learn style API).
 
@@ -236,7 +237,7 @@ def list_multilayer() -> List[Tuple[str, str]]:
     return datasets
 
 
-def _load_human_ppi_gene_disease_drug(directed: bool = False) -> multi_layer_network:
+def _load_human_ppi_gene_disease_drug(directed: bool = False) -> multi_layer_network[NodeReplica]:
     """
     Load a synthetic biological multilayer network with protein-protein interactions,
     gene coexpression, gene-disease associations, and drug-target relationships.

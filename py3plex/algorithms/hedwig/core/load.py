@@ -6,6 +6,8 @@ Reading input data.
 
 import hashlib
 import os
+from collections.abc import Iterable, Sequence
+from typing import Any
 
 import _pickle as cPickle
 import rdflib
@@ -13,7 +15,7 @@ import rdflib
 from .settings import GENERIC_NAMESPACE, HEDWIG, logger
 
 
-def rdf(paths, def_format="n3"):
+def rdf(paths: Iterable[str], def_format: str = "n3") -> rdflib.Graph:
     """
     Loads the ontology into an rdf graph.
     """
@@ -34,7 +36,7 @@ def rdf(paths, def_format="n3"):
     return g
 
 
-def build_uri(class_string):
+def build_uri(class_string: str) -> rdflib.term.URIRef:
     """
     Checks if the string is a proper URI, if not it builds an URI
     with the generic namespace.
@@ -48,7 +50,7 @@ def build_uri(class_string):
     return class_uri
 
 
-def csv_parse_hierarchy(g, path):
+def csv_parse_hierarchy(g: rdflib.Graph, path: str) -> None:
     """
     Assumes a hierarchy file of the following format:
 
@@ -68,7 +70,7 @@ def csv_parse_hierarchy(g, path):
                 g.add((class_uri, rdflib.RDFS.subClassOf, superclass_uri))
 
 
-def csv_parse_data(g, data_file):
+def csv_parse_data(g: rdflib.Graph, data_file: str) -> None:
     """
     Assumes the following csv format:
 
@@ -124,7 +126,7 @@ def csv_parse_data(g, data_file):
             g.add((blank, HEDWIG.annotation, annotation_uri))
 
 
-def csv(hierarchy_files, data):
+def csv(hierarchy_files: Sequence[str], data: str) -> rdflib.Graph:
     """
     Loads a simple hierarchy of features and data in csv format.
     """
@@ -147,11 +149,16 @@ def csv(hierarchy_files, data):
     return g
 
 
-def load_graph(ontology_list, data, def_format="n3", cache=True):
-    def filter_valid_files(paths):
+def load_graph(
+    ontology_list: Sequence[str],
+    data: str,
+    def_format: str = "n3",
+    cache: bool = True,
+) -> rdflib.Graph:
+    def filter_valid_files(paths: Iterable[str]) -> Iterable[str]:
         if def_format == "csv":
 
-            def filter_fn(p):
+            def filter_fn(p: str) -> bool:
                 return p.endswith(".csv") or p.endswith(".tsv")
 
         else:
@@ -182,7 +189,7 @@ def load_graph(ontology_list, data, def_format="n3", cache=True):
     return g
 
 
-def _md5_checksum(paths):
+def _md5_checksum(paths: Iterable[str]) -> str:
     md5 = hashlib.md5()
     for path in paths:
         with open(path, "rb") as f:
@@ -191,12 +198,12 @@ def _md5_checksum(paths):
     return md5.hexdigest()
 
 
-def _load_cached_graph(fn):
+def _load_cached_graph(fn: str) -> rdflib.Graph:
     with open(fn, "rb") as f:
         g = cPickle.load(f)
     return g
 
 
-def _save_graph_to_cache(g, fn):
+def _save_graph_to_cache(g: rdflib.Graph, fn: str) -> None:
     with open(fn, "wb") as f:
         cPickle.dump(g, f)

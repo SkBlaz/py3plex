@@ -16,14 +16,33 @@ Example:
     >>> slow_function()  # Logs execution time automatically
 """
 
+from __future__ import annotations
+
 import functools
 import time
 import tracemalloc
-from typing import Any, Callable, Dict, Optional
+from contextlib import AbstractContextManager
+from types import TracebackType
+from typing import Any, Callable, Dict, Literal, Optional, TYPE_CHECKING, Type, TypedDict, TypeVar, Union, overload
+
+if TYPE_CHECKING:
+    from typing_extensions import ParamSpec
+
+    _Parameters = ParamSpec("_Parameters")
+
+_Result = TypeVar("_Result")
 
 from py3plex.logging_config import get_logger
 
 logger = get_logger(__name__)
+
+
+class PerformanceStats(TypedDict):
+    call_count: int
+    total_time: float
+    min_time: float
+    max_time: float
+    total_memory: float
 
 
 class PerformanceMonitor:
@@ -38,13 +57,13 @@ class PerformanceMonitor:
         stats: Dictionary mapping function names to performance statistics
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.enabled = True
-        self.stats: Dict[str, Dict[str, Any]] = {}
+        self.stats: Dict[str, PerformanceStats] = {}
 
     def record(
         self, func_name: str, elapsed: float, memory_delta: Optional[float] = None
-    ):
+    ) -> None:
         """
         Record performance metrics for a function call.
 
@@ -105,7 +124,7 @@ class PerformanceMonitor:
 
         return "\n".join(lines)
 
-    def clear(self):
+    def clear(self) -> None:
         """Clear all collected statistics."""
         self.stats.clear()
 
@@ -129,12 +148,33 @@ def get_monitor() -> PerformanceMonitor:
     return _monitor
 
 
+@overload
 def profile_performance(
-    func: Optional[Callable] = None,
+    func: Callable[_Parameters, _Result],
     *,
     log_args: bool = False,
     track_memory: bool = False,
-) -> Callable:
+) -> Callable[_Parameters, _Result]: ...
+
+
+@overload
+def profile_performance(
+    func: None = None,
+    *,
+    log_args: bool = False,
+    track_memory: bool = False,
+) -> Callable[[Callable[_Parameters, _Result]], Callable[_Parameters, _Result]]: ...
+
+
+def profile_performance(
+    func: Optional[Callable[_Parameters, _Result]] = None,
+    *,
+    log_args: bool = False,
+    track_memory: bool = False,
+) -> Union[
+    Callable[_Parameters, _Result],
+    Callable[[Callable[_Parameters, _Result]], Callable[_Parameters, _Result]],
+]:
     """
     Decorator to track function execution time and optionally memory usage.
 
@@ -172,9 +212,9 @@ def profile_performance(
         Use it only when investigating memory issues.
     """
 
-    def decorator(fn: Callable) -> Callable:
+    def decorator(fn: Callable[_Parameters, _Result]) -> Callable[_Parameters, _Result]:
         @functools.wraps(fn)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
+        def wrapper(*args: _Parameters.args, **kwargs: _Parameters.kwargs) -> _Result:
             func_name = f"{fn.__module__}.{fn.__qualname__}"
 
             # Start memory tracking if requested
@@ -243,7 +283,7 @@ def profile_performance(
         return decorator(func)
 
 
-def timed_section(name: str, log_level: str = "info"):
+def timed_section(name: str, log_level: str = "info") -> AbstractContextManager[object]:
     """
     Context manager for timing code blocks.
 
@@ -267,16 +307,21 @@ def timed_section(name: str, log_level: str = "info"):
     """
 
     class TimedSection:
-        def __init__(self, section_name: str, level: str):
+        def __init__(self, section_name: str, level: str) -> None:
             self.name = section_name
             self.level = level
             self.start: Optional[float] = None
 
-        def __enter__(self):
+        def __enter__(self) -> TimedSection:
             self.start = time.perf_counter()
             return self
 
-        def __exit__(self, exc_type, exc_val, exc_tb):
+        def __exit__(
+            self,
+            exc_type: Optional[Type[BaseException]],
+            exc_val: Optional[BaseException],
+            exc_tb: Optional[TracebackType],
+        ) -> Literal[False]:
             if self.start is None:
                 return False
             elapsed = time.perf_counter() - self.start
@@ -293,11 +338,11 @@ def timed_section(name: str, log_level: str = "info"):
 
 
 def benchmark(
-    func: Callable,
+    func: Callable[..., object],
     iterations: int = 100,
     warmup: int = 10,
-    args: tuple = (),
-    kwargs: dict = None,
+    args: tuple[Any, ...] = (),
+    kwargs: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, float]:
     """
     Benchmark a function with multiple iterations.

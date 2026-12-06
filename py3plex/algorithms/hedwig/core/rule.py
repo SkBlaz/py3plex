@@ -3,14 +3,21 @@ The rule class.
 
 @author: anze.vavpetic@ijs.si
 """
+from __future__ import annotations
 
 import json
 from collections import defaultdict
+from typing import Callable, Dict, Iterable, List, Optional, Tuple, TYPE_CHECKING
+from bitarray import bitarray
 
-from .example import Example
+from .example import Example, ExampleScore, PredicateLabel
+from py3plex._numeric_types import Score
 from .helpers import avg, std
-from .predicate import BinaryPredicate, UnaryPredicate
+from .predicate import BinaryPredicate, Predicate, UnaryPredicate
 from .settings import DEFAULT_ANNOTATION_NAME
+
+if TYPE_CHECKING:
+    from .kb import ExperimentKB
 
 
 class Rule:
@@ -18,7 +25,12 @@ class Rule:
     Represents a rule, along with its description, examples and statistics.
     """
 
-    def __init__(self, kb, predicates=None, target=None):
+    def __init__(
+        self,
+        kb: ExperimentKB,
+        predicates: Optional[List[Predicate]] = None,
+        target: Optional[ExampleScore] = None,
+    ) -> None:
         if predicates is None:
             predicates = []
         self.predicates = predicates
@@ -32,7 +44,7 @@ class Rule:
             if isinstance(pred, UnaryPredicate):
                 self.covered_examples &= pred.domain[pred.input_var]
 
-        self.head_var = None
+        self.head_var: Optional[str] = None
         if self.predicates:
             self.head_var = self.predicates[0].input_var
 
@@ -43,18 +55,18 @@ class Rule:
         self.latest_var = self.head_var
 
         # Statistics
-        self.score = -1
+        self.score: Score = -1
         self.coverage = -1
-        self.mean = -1
-        self.sd = -1
-        self.distribution = {}
+        self.mean: Score = -1
+        self.sd: float = -1
+        self.distribution: Dict[Optional[ExampleScore], int] = {}
         self.__refresh_coverage()
         self.__refresh_statistics()
 
         # Validation
-        self.pval = -1
+        self.pval: float = -1
 
-    def clone(self):
+    def clone(self) -> Rule:
         """
         Returns a clone of this rule. The predicates themselves are NOT cloned.
         """
@@ -68,7 +80,7 @@ class Rule:
             new_rule.shared_var[var] = self.shared_var[var][:]
         return new_rule
 
-    def clone_negate(self, target_pred):
+    def clone_negate(self, target_pred: UnaryPredicate) -> Rule:
         """
         Returns a copy of this rule where 'taget_pred' is negated.
         """
@@ -91,7 +103,9 @@ class Rule:
         new_rule._replace_predicate(target_pred, neg_pred)
         return new_rule
 
-    def clone_swap_with_subclass(self, target_pred, child_pred_label):
+    def clone_swap_with_subclass(
+        self, target_pred: UnaryPredicate, child_pred_label: PredicateLabel
+    ) -> Rule:
         """
         Returns a copy of this rule where
         'target_pred' is swapped for 'child_pred_label'.
@@ -112,7 +126,9 @@ class Rule:
         new_rule._replace_predicate(target_pred, child_pred)
         return new_rule
 
-    def clone_append(self, predicate_label, producer_pred, bin=False):
+    def clone_append(
+        self, predicate_label: PredicateLabel, producer_pred: Predicate, bin: bool = False
+    ) -> Rule:
         """
         Returns a copy of this rule where 'predicate_label'
         is appended to the rule.
@@ -146,7 +162,7 @@ class Rule:
         new_rule.__refresh_statistics()
         return new_rule
 
-    def _replace_predicate(self, target, replacement):
+    def _replace_predicate(self, target: Predicate, replacement: Predicate) -> None:
         """
         Replaces 'target' with 'replacement' in the rule.
         """
@@ -173,18 +189,18 @@ class Rule:
         self.__refresh_statistics()
 
     @staticmethod
-    def __replace(l, target, replacement):
+    def __replace(l: List[Predicate], target: Predicate, replacement: Predicate) -> None:
         idx = l.index(target)
         l[idx] = replacement
 
-    def __refresh_coverage(self):
+    def __refresh_coverage(self) -> None:
         """
         Recalculates the covered examples.
         """
         var = self.shared_var[self.head_var]
         self.covered_examples = self.__covered_examples(var)
 
-    def __covered_examples(self, predicates):
+    def __covered_examples(self, predicates: Iterable[Predicate]) -> bitarray:
         """
         Recursively calculates the covered examples for a given set of
         predicates that share a variable.
@@ -209,7 +225,7 @@ class Rule:
                 covered_examples &= pred.domain[pred.input_var]
         return covered_examples
 
-    def __refresh_statistics(self):
+    def __refresh_statistics(self) -> None:
         """
         Recalculates the statistics for this rule.
         """
@@ -219,8 +235,13 @@ class Rule:
         ex_scores = [self.kb.get_score(idx) for idx in indices]
 
         if self.target_type == Example.Ranked:
-            self.mean = avg(ex_scores)
-            self.sd = std(ex_scores)
+            numeric_scores: List[Score] = []
+            for score in ex_scores:
+                if isinstance(score, str):
+                    raise TypeError("Ranked rules require numeric example scores")
+                numeric_scores.append(score)
+            self.mean = avg(numeric_scores)
+            self.sd = std(numeric_scores)
             self.score = self.kb.score_fun(self)
         else:
             self.distribution = defaultdict(int)
@@ -228,7 +249,7 @@ class Rule:
                 self.distribution[score] += 1
             self.score = self.kb.score_fun(self)
 
-    def similarity(self, rule):
+    def similarity(self, rule: Rule) -> float:
         """
         Calculates the similarity between this rule and 'rule'.
         """
@@ -239,13 +260,13 @@ class Rule:
         else:
             return intersection / float(union)
 
-    def size(self):
+    def size(self) -> int:
         """
         Returns the number of conjunts.
         """
         return len(self.predicates)
 
-    def examples(self, positive_only=False):
+    def examples(self, positive_only: bool = False) -> Iterable[Example]:
         """
         Returns the covered examples.
         """
@@ -258,16 +279,16 @@ class Rule:
             return all_examples
 
     @property
-    def positives(self):
+    def positives(self) -> int:
         return self.distribution[self.target]
 
-    def precision(self):
+    def precision(self) -> float:
         if self.coverage:
             return self.positives / float(self.coverage)
         else:
             return 0
 
-    def rule_report(self, show_uris=False, latex=False):
+    def rule_report(self, show_uris: bool = False, latex: bool = False) -> str:
         """
         Rule as string with some statistics.
         """
@@ -276,7 +297,11 @@ class Rule:
         else:
             return self._plain_report(show_uris=show_uris)
 
-    def _plain_report(self, show_uris=False, human=lambda label, rule: label):
+    def _plain_report(
+        self,
+        show_uris: bool = False,
+        human: Callable[[PredicateLabel, Rule], PredicateLabel] = lambda label, rule: label,
+    ) -> str:
         """
         Plain text rule report
         """
@@ -287,7 +312,11 @@ class Rule:
         )
         return s
 
-    def _plain_conjunctions(self, show_uris=False, human=lambda label, rule: label):
+    def _plain_conjunctions(
+        self,
+        show_uris: bool = False,
+        human: Callable[[PredicateLabel, Rule], PredicateLabel] = lambda label, rule: label,
+    ) -> str:
         conjuncts = []
         for pred in self.predicates:
 
@@ -313,7 +342,7 @@ class Rule:
         s = ", ".join(conjuncts)
         return s
 
-    def _plain_statistics(self):
+    def _plain_statistics(self) -> str:
         if self.target_type == Example.ClassLabeled:
             stats = (
                 self.coverage,
@@ -328,7 +357,7 @@ class Rule:
         else:
             return "[size=%d, score=%.3f]" % (self.coverage, self.score)
 
-    def _latex_report(self):
+    def _latex_report(self) -> str:
         """
         Latex rule report
         """
@@ -351,20 +380,23 @@ class Rule:
 
         return s
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.rule_report(show_uris=False)
 
     @staticmethod
     def ruleset_report(
-        rules, show_uris=False, latex=False, human=lambda label, rule: label
-    ):
+        rules: Iterable[Rule],
+        show_uris: bool = False,
+        latex: bool = False,
+        human: Callable[[PredicateLabel, Rule], PredicateLabel] = lambda label, rule: label,
+    ) -> str:
         if latex:
             return Rule._latex_ruleset_report(rules)
         else:
             return Rule._plain_ruleset_report(rules, show_uris=show_uris, human=human)
 
     @staticmethod
-    def _latex_ruleset_report(rules):
+    def _latex_ruleset_report(rules: Iterable[Rule]) -> str:
         target, var = list(rules)[0].target, list(rules)[0].head_var
         if target:
             head = rf"{target}({var}) $\leftarrow$ "
@@ -396,7 +428,11 @@ class Rule:
         return _tex_report
 
     @staticmethod
-    def _plain_ruleset_report(rules, show_uris=False, human=lambda label, rule: label):
+    def _plain_ruleset_report(
+        rules: Iterable[Rule],
+        show_uris: bool = False,
+        human: Callable[[PredicateLabel, Rule], PredicateLabel] = lambda label, rule: label,
+    ) -> str:
 
         target, var = list(rules)[0].target, list(rules)[0].head_var
         if target:
@@ -406,13 +442,16 @@ class Rule:
 
         ruleset = []
         for rule in sorted(rules, key=lambda r: r.score, reverse=True):
-            rule = rule._plain_report(show_uris=show_uris, human=human)
-            ruleset.append(rule)
+            report = rule._plain_report(show_uris=show_uris, human=human)
+            ruleset.append(report)
 
         return head + "\n\t".join(ruleset)
 
     @staticmethod
-    def ruleset_examples_json(rules_per_target, show_uris=False):
+    def ruleset_examples_json(
+        rules_per_target: Iterable[Tuple[ExampleScore, Iterable[Rule]]],
+        show_uris: bool = False,
+    ) -> List[Tuple[ExampleScore, List[Tuple[str, List[str]]]]]:
         examples_output = []
         for target_class, rules in rules_per_target:
             class_examples = []
@@ -427,7 +466,10 @@ class Rule:
         return examples_output
 
     @staticmethod
-    def to_json(rules_per_target, show_uris=False):
+    def to_json(
+        rules_per_target: Iterable[Tuple[ExampleScore, Iterable[Rule]]],
+        show_uris: bool = False,
+    ) -> str:
         results = {}
         for target, rules in rules_per_target:
             results[target] = [str(rule) for rule in rules]

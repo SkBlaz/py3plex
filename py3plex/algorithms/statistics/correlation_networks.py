@@ -35,7 +35,7 @@ def pick_threshold(matrix: np.ndarray) -> float:
     return _threshold_from_correlation(_spearman_matrix(data))
 
 
-def _threshold_from_correlation(correlation):
+def _threshold_from_correlation(correlation: np.ndarray) -> float:
     best_threshold, best_score = 0.0, 0.0
     for threshold in np.linspace(0, 1, 50, endpoint=False):
         adjacency = correlation > threshold

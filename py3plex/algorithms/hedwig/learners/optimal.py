@@ -5,6 +5,7 @@ Main learner class.
 """
 
 from itertools import combinations
+from typing import Any, Iterable, Optional
 
 from py3plex.algorithms.hedwig.core import Rule, UnaryPredicate
 
@@ -18,15 +19,15 @@ class OptimalLearner(Learner):
 
     def __init__(
         self,
-        kb,
-        n=None,
-        min_sup=1,
-        sim=1,
-        depth=4,
-        target=None,
-        use_negations=False,
-        optimal_subclass=True,
-    ):
+        kb: Any,
+        n: Optional[int] = None,
+        min_sup: int = 1,
+        sim: float = 1,
+        depth: int = 4,
+        target: Any = None,
+        use_negations: bool = False,
+        optimal_subclass: bool = True,
+    ) -> None:
         Learner.__init__(
             self,
             kb,
@@ -38,7 +39,7 @@ class OptimalLearner(Learner):
             use_negations=use_negations,
         )
 
-    def induce(self):
+    def induce(self) -> list[Rule]:
         """
         Induces rules for the given knowledge base.
         """
@@ -58,7 +59,7 @@ class OptimalLearner(Learner):
         rules = sorted(rules, key=lambda r: r.score, reverse=True)
         return rules[: self.n]
 
-    def _labels_to_predicates(self, labels):
+    def _labels_to_predicates(self, labels: Iterable[Any]) -> list[UnaryPredicate]:
         predicates = []
         producer_pred = None
         for label in labels:

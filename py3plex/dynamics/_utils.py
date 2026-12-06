@@ -4,13 +4,18 @@ This module provides helper functions for working with multilayer networks
 and extracting network information needed by dynamics processes.
 """
 
-from typing import Any, Dict, Iterator, List, Optional, Tuple, Union
+from __future__ import annotations
+
+from typing import Dict, Iterator, List, Mapping, Optional, Tuple, Union
 
 import networkx as nx
 import numpy as np
 
+from py3plex._numeric_types import FloatArray, NumericArray, NumericScalar, Score
+from py3plex.core.types import GraphProvider, LayerGraph, NodeId
 
-def iter_multilayer_nodes(graph: Any) -> Iterator[Any]:
+
+def iter_multilayer_nodes(graph: Union[GraphProvider[NodeId], LayerGraph[NodeId]]) -> Iterator[NodeId]:
     """Iterate over nodes in a multilayer or regular graph.
     
     Works with:
@@ -34,9 +39,9 @@ def iter_multilayer_nodes(graph: Any) -> Iterator[Any]:
 
 
 def iter_multilayer_neighbors(
-    graph: Any,
-    node: Any,
-) -> Iterator[Any]:
+    graph: Union[GraphProvider[NodeId], LayerGraph[NodeId]],
+    node: NodeId,
+) -> Iterator[NodeId]:
     """Iterate over neighbors of a node in multilayer or regular graph.
     
     For py3plex multilayer networks with nodes formatted as "nodeID---layerID",
@@ -60,9 +65,9 @@ def iter_multilayer_neighbors(
 
 
 def get_adjacency_matrix(
-    graph: Any,
-    nodelist: Optional[List[Any]] = None,
-) -> Tuple[np.ndarray, Dict[Any, int]]:
+    graph: Union[GraphProvider[NodeId], LayerGraph[NodeId]],
+    nodelist: Optional[List[NodeId]] = None,
+) -> Tuple[FloatArray, Dict[NodeId, int]]:
     """Extract adjacency matrix from graph.
     
     Args:
@@ -87,7 +92,7 @@ def get_adjacency_matrix(
         nodelist = list(G.nodes())
     
     node_to_idx = {node: i for i, node in enumerate(nodelist)}
-    adj = nx.to_numpy_array(G.subgraph(nodelist), nodelist=nodelist, dtype=float)
+    adj: FloatArray = nx.to_numpy_array(G.subgraph(nodelist), nodelist=nodelist, dtype=float)
     if not np.all(np.isfinite(adj)) or np.any(adj < 0):
         raise ValueError("Dynamics requires finite nonnegative edge weights.")
 
@@ -95,9 +100,9 @@ def get_adjacency_matrix(
 
 
 def dict_state_to_vector(
-    state: Dict[Any, Union[int, float]],
-    node_to_idx: Dict[Any, int],
-) -> np.ndarray:
+    state: Mapping[NodeId, Score],
+    node_to_idx: Mapping[NodeId, int],
+) -> FloatArray:
     """Convert dictionary state to numpy vector.
     
     Args:
@@ -108,7 +113,7 @@ def dict_state_to_vector(
         Numpy array of length len(node_to_idx)
     """
     n = len(node_to_idx)
-    vector = np.zeros(n)
+    vector: FloatArray = np.zeros(n)
     for node, value in state.items():
         if node in node_to_idx:
             vector[node_to_idx[node]] = value
@@ -116,9 +121,9 @@ def dict_state_to_vector(
 
 
 def vector_to_dict_state(
-    vector: np.ndarray,
-    idx_to_node: Dict[int, Any],
-) -> Dict[Any, Union[int, float]]:
+    vector: NumericArray,
+    idx_to_node: Mapping[int, NodeId],
+) -> Dict[NodeId, Union[NumericScalar, NumericArray]]:
     """Convert numpy vector to dictionary state.
     
     Args:
@@ -131,7 +136,7 @@ def vector_to_dict_state(
     return {idx_to_node[i]: vector[i] for i in range(len(vector))}
 
 
-def get_node_layer_info(graph: Any) -> Optional[Dict[Any, str]]:
+def get_node_layer_info(graph: Union[GraphProvider[NodeId], LayerGraph[NodeId]]) -> Optional[Dict[NodeId, str]]:
     """Extract layer information for nodes in a multilayer network.
     
     For py3plex networks with nodes formatted as "nodeID---layerID",
@@ -164,7 +169,9 @@ def get_node_layer_info(graph: Any) -> Optional[Dict[Any, str]]:
     return layer_info if layer_info else None
 
 
-def iter_incoming_exposures(graph, node):
+def iter_incoming_exposures(
+    graph: Union[GraphProvider[NodeId], LayerGraph[NodeId]], node: NodeId
+) -> Iterator[Tuple[NodeId, float]]:
     """Yield an incoming weight for each edge, including parallel edges."""
     network = graph.core_network if hasattr(graph, "core_network") else graph
     adjacency = network.pred[node] if network.is_directed() else network.adj[node]
@@ -177,7 +184,12 @@ def iter_incoming_exposures(graph, node):
             yield neighbor, weight
 
 
-def count_infected_neighbors(graph, node, state, infected_value=1) -> float:
+def count_infected_neighbors(
+    graph: Union[GraphProvider[NodeId], LayerGraph[NodeId]],
+    node: NodeId,
+    state: Mapping[NodeId, object],
+    infected_value: object = 1,
+) -> float:
     """Return total incoming weight from neighbors in the infected state."""
     return sum(weight for neighbor, weight in iter_incoming_exposures(graph, node)
                if state.get(neighbor) == infected_value)

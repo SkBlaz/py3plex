@@ -5,11 +5,14 @@ Helper functions.
 """
 
 from math import sqrt
+from typing import Sequence
 
 from .settings import HEDWIG, W3C
+from .example import PredicateLabel
+from py3plex._numeric_types import Score
 
 
-def avg(x):
+def avg(x: Sequence[Score]) -> Score:
     n = float(len(x))
     if n:
         return sum(x) / n
@@ -17,7 +20,7 @@ def avg(x):
         return 0
 
 
-def std(x):
+def std(x: Sequence[Score]) -> float:
     n = float(len(x))
     if n:
         return sqrt((sum(i * i for i in x) - sum(x) ** 2 / n) / n)
@@ -25,7 +28,7 @@ def std(x):
         return 0
 
 
-def user_defined(uri):
+def user_defined(uri: PredicateLabel) -> bool:
     """
     Is this resource user defined?
     """
@@ -36,5 +39,5 @@ def user_defined(uri):
     )
 
 
-def anonymous_uri(uri):
+def anonymous_uri(uri: PredicateLabel) -> bool:
     return not uri.startswith("http")

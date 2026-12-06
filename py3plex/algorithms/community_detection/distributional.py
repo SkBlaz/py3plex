@@ -37,7 +37,7 @@ Examples
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, Hashable, List, Optional, Tuple, Union
 
 import numpy as np
 
@@ -52,9 +52,23 @@ from py3plex.uncertainty.resampling_graph import (
 )
 from py3plex._parallel import parallel_map, spawn_seeds
 from py3plex.exceptions import AlgorithmError
+from py3plex.core.types import NodeReplica
+from py3plex._numeric_types import LabelArray, RealArray
+
+LouvainRun = Tuple[
+    multinet.multi_layer_network[NodeReplica],
+    Union[float, Dict[Hashable, float]],
+    Union[float, RealArray],
+    str,
+    int,
+    Optional[int],
+    List[NodeReplica],
+    str,
+    Dict[str, Any],
+]
 
 
-def _run_louvain_single(args: Tuple) -> Tuple[np.ndarray, float, List[Any]]:
+def _run_louvain_single(args: LouvainRun) -> Tuple[LabelArray, float, List[NodeReplica]]:
     """Worker function for a single Louvain run (module-level for pickling).
     
     Parameters
@@ -126,14 +140,14 @@ def _run_louvain_single(args: Tuple) -> Tuple[np.ndarray, float, List[Any]]:
 
 
 def multilayer_louvain_distribution(
-    network: multinet.multi_layer_network,
+    network: multinet.multi_layer_network[NodeReplica],
     *,
     n_runs: int = 100,
     resampling: str = "seed",
     perturbation_params: Optional[Dict[str, Any]] = None,
-    gamma: Union[float, Dict[Any, float]] = 1.0,
+    gamma: Union[float, Dict[Hashable, float]] = 1.0,
     gamma_grid: Optional[List[float]] = None,
-    omega: Union[float, np.ndarray] = 1.0,
+    omega: Union[float, RealArray] = 1.0,
     weight: str = "weight",
     max_iter: int = 100,
     seed: Optional[int] = None,
@@ -141,7 +155,7 @@ def multilayer_louvain_distribution(
     weight_by: Optional[str] = "modularity",
     coassoc_mode: str = "auto",
     topk: int = 50,
-) -> CommunityDistribution:
+) -> CommunityDistribution[NodeReplica]:
     """Multilayer Louvain with distributional output (uncertainty quantification).
     
     Runs multilayer Louvain multiple times with different seeds and/or network
@@ -408,7 +422,7 @@ def multilayer_louvain_distribution(
 
 
 def multilayer_leiden_distribution(
-    network: multinet.multi_layer_network,
+    network: multinet.multi_layer_network[NodeReplica],
     *,
     n_runs: int = 100,
     resampling: str = "seed",
@@ -422,7 +436,7 @@ def multilayer_leiden_distribution(
     coassoc_mode: str = "auto",
     topk: int = 50,
     **leiden_kwargs
-) -> CommunityDistribution:
+) -> CommunityDistribution[NodeReplica]:
     """Multilayer Leiden with distributional output (uncertainty quantification).
     
     Similar to multilayer_louvain_distribution but uses the Leiden algorithm,

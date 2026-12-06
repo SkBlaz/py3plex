@@ -39,6 +39,7 @@ from .ast import (
     Target,
     ExportTarget,
     ExportSpec,
+    AggregationSpec,
     LayerExpr,
     LayerTerm,
     ConditionExpr,
@@ -2995,7 +2996,7 @@ class QueryBuilder:
         )
         return self
 
-    def aggregate(self, **aggregations) -> "QueryBuilder":
+    def aggregate(self, **aggregations: AggregationSpec) -> "QueryBuilder":
         """Aggregate columns with support for lambdas and builtin functions.
 
         This method computes aggregations over the result set. It supports:
@@ -3042,7 +3043,7 @@ class QueryBuilder:
         self._select.aggregate_specs.update(aggregations)
         return self
 
-    def mutate(self, **transformations) -> "QueryBuilder":
+    def mutate(self, **transformations: object) -> "QueryBuilder":
         """Add or transform columns using expressions or lambda functions.
 
         This method creates new columns or modifies existing ones by applying

@@ -3,16 +3,23 @@ Knowledge-base class.
 
 @author: anze.vavpetic@ijs.si
 """
+from __future__ import annotations
 
 from collections import defaultdict
+from typing import Callable, DefaultDict, Dict, Iterable, List, Literal, Optional, Set, Tuple, TYPE_CHECKING, Union, overload
 
 from bitarray import bitarray
-from rdflib import RDF, RDFS, URIRef
+from rdflib import Graph, RDF, RDFS, URIRef
 
-from .example import Example
+from .example import Example, ExampleScore, PredicateLabel
+from py3plex._numeric_types import Score
 from .helpers import avg, std, user_defined
 from .predicate import UnaryPredicate
 from .settings import EXAMPLE_SCHEMA, HEDWIG, logger
+
+if TYPE_CHECKING:
+    from .predicate import Predicate
+    from .rule import Rule
 
 
 class ExperimentKB:
@@ -20,7 +27,12 @@ class ExperimentKB:
     The knowledge base for one specific experiment.
     """
 
-    def __init__(self, triplets, score_fun, instances_as_leaves=True):
+    def __init__(
+        self,
+        triplets: Graph,
+        score_fun: Callable[[Rule], Score],
+        instances_as_leaves: bool = True,
+    ) -> None:
         """
         Initialize the knowledge base with the given triplet graph.
         The target class is given with 'target_class' - this is the
@@ -28,12 +40,12 @@ class ExperimentKB:
         """
         self.instances_as_leaves = instances_as_leaves
         self.score_fun = score_fun
-        self.sub_class_of = defaultdict(list)
-        self.super_class_of = defaultdict(list)
-        self.predicates = set()
-        self.binary_predicates = set()
-        self.class_values = set()
-        self.annotation_name = defaultdict(list)
+        self.sub_class_of: DefaultDict[PredicateLabel, List[PredicateLabel]] = defaultdict(list)
+        self.super_class_of: DefaultDict[PredicateLabel, List[PredicateLabel]] = defaultdict(list)
+        self.predicates: Set[PredicateLabel] = set()
+        self.binary_predicates: Set[PredicateLabel] = set()
+        self.class_values: Set[str] = set()
+        self.annotation_name: DefaultDict[PredicateLabel, List[PredicateLabel]] = defaultdict(list)
 
         self.examples, all_annotations = self._build_examples(triplets)
 
@@ -49,32 +61,32 @@ class ExperimentKB:
 
         # Statistics
         if self.target_type == Example.Ranked:
-            self.mean = avg([ex.score for ex in self.examples])
-            self.sd = std([ex.score for ex in self.examples])
+            self.mean = avg([ex.numeric_score for ex in self.examples])
+            self.sd = std([ex.numeric_score for ex in self.examples])
         else:
-            self.distribution = defaultdict(int)
+            self.distribution: DefaultDict[ExampleScore, int] = defaultdict(int)
             for ex in self.examples:
                 self.distribution[ex.score] += 1
             logger.debug(f"Class distribution: {str(self.distribution)}")
 
-    def _build_examples(self, g):
+    def _build_examples(self, g: Graph) -> Tuple[List[Example], Set[PredicateLabel]]:
         g.parse(EXAMPLE_SCHEMA, format="n3")
 
         # Extract the available examples from the graph
         ex_subjects = g.subjects(predicate=RDF.type, object=HEDWIG.Example)
         self.examples_uris = list(ex_subjects)
-        self.uri_to_idx = {}
+        self.uri_to_idx: Dict[PredicateLabel, int] = {}
 
-        all_annotations = set()
-        examples = []
+        all_annotations: Set[PredicateLabel] = set()
+        examples: List[Example] = []
         for i, ex_uri in enumerate(self.examples_uris):
 
             # Query for annotation link objects
             annot_objects = g.objects(subject=ex_uri, predicate=HEDWIG.annotated_with)
 
             annotation_links = list(annot_objects)
-            annotations = []
-            weights = {}
+            annotations: List[PredicateLabel] = []
+            weights: Dict[PredicateLabel, float] = {}
 
             for link in annotation_links:
 
@@ -94,6 +106,7 @@ class ExperimentKB:
             all_annotations.update(annotations)
 
             # Scores
+            score: ExampleScore
             score_list = list(g.objects(subject=ex_uri, predicate=HEDWIG.score))
             if score_list:
                 score = float(score_list[0])
@@ -127,7 +140,7 @@ class ExperimentKB:
 
         return examples, all_annotations
 
-    def _build_subclassof(self, g):
+    def _build_subclassof(self, g: Graph) -> None:
 
         for predicate in g.subjects(
             predicate=RDF.type, object=HEDWIG.GeneralizationPredicate
@@ -162,8 +175,8 @@ class ExperimentKB:
             if user_defined(pred):
                 self.binary_predicates.add(str(pred))
 
-    def _calc_predicate_members(self, g):
-        self.members = defaultdict(set)
+    def _calc_predicate_members(self, g: Graph) -> None:
+        self.members: DefaultDict[PredicateLabel, Set[int]] = defaultdict(set)
         for ex in self.examples:
             for inst in ex.annotations:
                 if self.instances_as_leaves:
@@ -179,7 +192,7 @@ class ExperimentKB:
                     for obj in inst_parents:
                         self.members[str(obj)].add(ex.id)
 
-    def _find_roots(self, all_annotations):
+    def _find_roots(self, all_annotations: Iterable[PredicateLabel]) -> None:
         roots = list(
             filter(lambda pred: not self.sub_class_of[pred], self.super_class_of.keys())
         )
@@ -200,13 +213,15 @@ class ExperimentKB:
         for root in roots:
             self.add_sub_class(root, self.dummy_root)
 
-    def _calc_members_closure(self):
-        self.sub_class_of_closure = defaultdict(set)
+    def _calc_members_closure(self) -> None:
+        self.sub_class_of_closure: DefaultDict[PredicateLabel, Set[PredicateLabel]] = defaultdict(set)
         for pred in self.super_class_of.keys():
             self.sub_class_of_closure[pred].update(self.sub_class_of[pred])
 
         # Calc the closure to get the members of the subClassOf hierarchy
-        def closure(pred, lvl, visited=None):
+        def closure(
+            pred: PredicateLabel, lvl: int, visited: Optional[List[PredicateLabel]] = None
+        ) -> Set[int]:
 
             if visited is None:
                 visited = []
@@ -231,14 +246,14 @@ class ExperimentKB:
                 return self.members[pred]
 
         # Level-wise predicates
-        self.levels = defaultdict(set)
+        self.levels: DefaultDict[int, Set[PredicateLabel]] = defaultdict(set)
 
         # Run the closure from root
         closure(self.dummy_root, 0)
 
-    def _calc_binary_members(self, g):
-        self.binary_members = defaultdict(dict)
-        self.reverse_binary_members = defaultdict(dict)
+    def _calc_binary_members(self, g: Graph) -> None:
+        self.binary_members: DefaultDict[PredicateLabel, Dict[int, List[int]]] = defaultdict(dict)
+        self.reverse_binary_members: DefaultDict[PredicateLabel, Dict[int, List[int]]] = defaultdict(dict)
 
         for pred in self.binary_predicates:
             pairs = g.subject_objects(predicate=URIRef(pred))
@@ -257,7 +272,7 @@ class ExperimentKB:
                     self.reverse_binary_members[pred][el2] = [el1]
 
         # Bitset of examples for input and output
-        self.binary_domains = {}
+        self.binary_domains: Dict[PredicateLabel, Tuple[bitarray, bitarray]] = {}
         for pred in self.binary_predicates:
             self.binary_domains[pred] = (
                 self.indices_to_bits(self.binary_members[pred].keys()),
@@ -265,12 +280,12 @@ class ExperimentKB:
             )
 
         # Calc the corresponding bitsets
-        self.bit_members = {}
+        self.bit_members: Dict[PredicateLabel, bitarray] = {}
         for pred in self.members.keys():
             self.bit_members[pred] = self.indices_to_bits(self.members[pred])
 
-        self.bit_binary_members = defaultdict(dict)
-        self.reverse_bit_binary_members = defaultdict(dict)
+        self.bit_binary_members: DefaultDict[PredicateLabel, Dict[int, bitarray]] = defaultdict(dict)
+        self.reverse_bit_binary_members: DefaultDict[PredicateLabel, Dict[int, bitarray]] = defaultdict(dict)
 
         for pred in self.binary_members.keys():
 
@@ -283,7 +298,7 @@ class ExperimentKB:
                 indices = self.indices_to_bits(reverse_members)
                 self.reverse_bit_binary_members[pred][el] = indices
 
-    def _propagate_annotation_names(self, g):
+    def _propagate_annotation_names(self, g: Graph) -> None:
 
         # Query for annotation names
         for sub, obj in g.subject_objects(predicate=HEDWIG.annotation_name):
@@ -299,7 +314,7 @@ class ExperimentKB:
                     name = self.annotation_name[annotation_root]
                     self.annotation_name[pred] = name
 
-    def add_sub_class(self, sub, obj):
+    def add_sub_class(self, sub: PredicateLabel, obj: PredicateLabel) -> None:
         """
         Adds the resource 'sub' as a subclass of 'obj'.
         """
@@ -311,13 +326,13 @@ class ExperimentKB:
         if sub not in self.super_class_of[obj]:
             self.super_class_of[obj].append(sub)
 
-    def super_classes(self, pred):
+    def super_classes(self, pred: PredicateLabel) -> Set[PredicateLabel]:
         """
         Returns all super classes of pred (with transitivity).
         """
         return self.sub_class_of_closure[pred]
 
-    def get_root(self):
+    def get_root(self) -> UnaryPredicate:
         """
         Root predicate, which covers all examples.
         """
@@ -325,7 +340,9 @@ class ExperimentKB:
             self.dummy_root, self.get_full_domain(), self, custom_var_name="X"
         )
 
-    def get_subclasses(self, predicate, producer_pred=None):
+    def get_subclasses(
+        self, predicate: Union[PredicateLabel, UnaryPredicate], producer_pred: Optional[Predicate] = None
+    ) -> List[PredicateLabel]:
         """
         Returns a list of subclasses (as predicate objects) for 'predicate'.
         """
@@ -334,12 +351,14 @@ class ExperimentKB:
         else:
             return self.super_class_of[predicate]
 
-    def get_members(self, predicate, bit=True):
+    def get_members(
+        self, predicate: PredicateLabel, bit: bool = True
+    ) -> Union[bitarray, Set[int], Dict[int, bitarray], Dict[int, List[int]]]:
         """
         Returns the examples for this predicate,
         either as a bitset or a set of ids.
         """
-        members = None
+        members: Union[bitarray, Set[int], Dict[int, bitarray], Dict[int, List[int]]]
         if predicate in self.predicates:
             if bit:
                 members = self.bit_members[predicate]
@@ -353,12 +372,29 @@ class ExperimentKB:
 
         return members
 
-    def get_reverse_members(self, predicate, bit=True):
+    @overload
+    def get_reverse_members(
+        self, predicate: PredicateLabel, bit: Literal[True] = True
+    ) -> Dict[int, bitarray]: ...
+
+    @overload
+    def get_reverse_members(
+        self, predicate: PredicateLabel, bit: Literal[False]
+    ) -> Dict[int, List[int]]: ...
+
+    @overload
+    def get_reverse_members(
+        self, predicate: PredicateLabel, bit: bool
+    ) -> Union[Dict[int, bitarray], Dict[int, List[int]]]: ...
+
+    def get_reverse_members(
+        self, predicate: PredicateLabel, bit: bool = True
+    ) -> Union[Dict[int, bitarray], Dict[int, List[int]]]:
         """
         Returns the examples for this predicate,
         either as a bitset or a set of ids.
         """
-        reverse_members = None
+        reverse_members: Union[Dict[int, bitarray], Dict[int, List[int]]]
         if bit:
             reverse_members = self.reverse_bit_binary_members[predicate]
         else:
@@ -366,53 +402,53 @@ class ExperimentKB:
 
         return reverse_members
 
-    def n_members(self, predicate):
+    def n_members(self, predicate: PredicateLabel) -> int:
         return self.get_members(predicate, bit=True).count()
 
-    def get_domains(self, predicate):
+    def get_domains(self, predicate: PredicateLabel) -> Tuple[bitarray, bitarray]:
         """
         Returns the bitsets for input and outputexamples
         of the binary predicate 'predicate'.
         """
         return self.binary_domains[predicate]
 
-    def get_examples(self):
+    def get_examples(self) -> List[Example]:
         """
         Returns all examples for this experiment.
         """
         return self.examples
 
-    def n_examples(self):
+    def n_examples(self) -> int:
         """
         Returns the number of examples.
         """
         return len(self.examples)
 
-    def get_full_domain(self):
+    def get_full_domain(self) -> bitarray:
         """
         Returns a bitset covering all examples.
         """
         return bitarray([True] * self.n_examples())
 
-    def get_empty_domain(self):
+    def get_empty_domain(self) -> bitarray:
         """
         Returns a bitset covering no examples.
         """
         return bitarray([False] * self.n_examples())
 
-    def get_score(self, ex_idx):
+    def get_score(self, ex_idx: int) -> ExampleScore:
         """
         Returns the score for example id 'ex_idx'.
         """
         return self.examples[ex_idx].score
 
-    def bits_to_indices(self, bits):
+    def bits_to_indices(self, bits: bitarray) -> Iterable[int]:
         """
         Converts the bitset to a set of indices.
         """
         return bits.search(bitarray([1]))
 
-    def indices_to_bits(self, indices):
+    def indices_to_bits(self, indices: Iterable[int]) -> bitarray:
         """
         Converts the indices to a bitset.
         """
@@ -421,5 +457,5 @@ class ExperimentKB:
             bits[idx] = True
         return bits
 
-    def is_discrete_target(self):
+    def is_discrete_target(self) -> bool:
         return bool(self.class_values)

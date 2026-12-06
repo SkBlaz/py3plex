@@ -11,14 +11,61 @@ The IR is designed to:
 - Support both simple and multilayer network structures
 """
 
+from __future__ import annotations
+
 import warnings
 from dataclasses import dataclass, field
-from typing import Any, Dict, Hashable, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, Hashable, List, Literal, Optional, TypedDict, Union, overload
 
 import pandas as pd
 
 
 from .exceptions import SchemaError
+
+if TYPE_CHECKING:
+    from py3plex.core.multinet import multi_layer_network
+    from py3plex.io.schema import MultiLayerGraph
+
+
+class _NodeIdentity(TypedDict):
+    node_id: List[Hashable]
+    node_order: List[int]
+
+
+class SerializedNodeTable(_NodeIdentity, total=False):
+    attrs: object
+    layer: Optional[List[Optional[Hashable]]]
+
+
+class _EdgeIdentity(TypedDict):
+    edge_id: List[Hashable]
+    src: List[Hashable]
+    dst: List[Hashable]
+    edge_order: List[int]
+
+
+class SerializedEdgeTable(_EdgeIdentity, total=False):
+    attrs: object
+    src_layer: Optional[List[Optional[Hashable]]]
+    dst_layer: Optional[List[Optional[Hashable]]]
+    key: Optional[List[Hashable]]
+
+
+class SerializedGraphMeta(TypedDict, total=False):
+    directed: bool
+    multi: bool
+    name: object
+    created_by: str
+    py3plex_version: Optional[str]
+    schema_version: str
+    global_attrs: Dict[str, object]
+    layers: Optional[List[Hashable]]
+
+
+class SerializedGraphIR(TypedDict):
+    nodes: SerializedNodeTable
+    edges: SerializedEdgeTable
+    meta: SerializedGraphMeta
 
 
 @dataclass
@@ -35,10 +82,10 @@ class NodeTable:
     
     node_id: List[Hashable]
     node_order: List[int]
-    attrs: Optional[pd.DataFrame] = None
-    layer: Optional[List[str]] = None
+    attrs: object = None
+    layer: Optional[List[Optional[Hashable]]] = None
     
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Validate node table after initialization."""
         if len(self.node_id) != len(self.node_order):
             raise SchemaError(
@@ -66,9 +113,9 @@ class NodeTable:
                 actual=f"length {len(self.layer)}",
             )
     
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> SerializedNodeTable:
         """Convert to dictionary representation."""
-        result = {
+        result: SerializedNodeTable = {
             "node_id": self.node_id,
             "node_order": self.node_order,
         }
@@ -116,12 +163,12 @@ class EdgeTable:
     src: List[Hashable]
     dst: List[Hashable]
     edge_order: List[int]
-    attrs: Optional[pd.DataFrame] = None
-    src_layer: Optional[List[str]] = None
-    dst_layer: Optional[List[str]] = None
-    key: Optional[List[int]] = None
+    attrs: object = None
+    src_layer: Optional[List[Optional[Hashable]]] = None
+    dst_layer: Optional[List[Optional[Hashable]]] = None
+    key: Optional[List[Hashable]] = None
     
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Validate edge table after initialization."""
         if not (len(self.edge_id) == len(self.src) == len(self.dst) == len(self.edge_order)):
             raise SchemaError(
@@ -157,9 +204,9 @@ class EdgeTable:
                 field="key",
             )
     
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> SerializedEdgeTable:
         """Convert to dictionary representation."""
-        result = {
+        result: SerializedEdgeTable = {
             "edge_id": self.edge_id,
             "src": self.src,
             "dst": self.dst,
@@ -215,14 +262,14 @@ class GraphMeta:
     
     directed: bool = False
     multi: bool = False
-    name: Optional[str] = None
+    name: object = None
     created_by: str = "py3plex"
     py3plex_version: Optional[str] = None
     schema_version: str = "1.0"
-    global_attrs: Dict[str, Any] = field(default_factory=dict)
-    layers: Optional[List[str]] = None
+    global_attrs: Dict[str, object] = field(default_factory=dict)
+    layers: Optional[List[Hashable]] = None
     
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> SerializedGraphMeta:
         """Convert to dictionary representation."""
         return {
             "directed": self.directed,
@@ -259,7 +306,7 @@ class GraphIR:
     edges: EdgeTable
     meta: GraphMeta
     
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Validate GraphIR after initialization."""
         # Check that all edge endpoints exist in node table
         node_id_set = set(self.nodes.node_id)
@@ -300,7 +347,7 @@ class GraphIR:
                             UserWarning,
                         )
     
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> SerializedGraphIR:
         """Convert to dictionary representation."""
         return {
             "nodes": self.nodes.to_dict(),
@@ -318,7 +365,7 @@ class GraphIR:
         )
 
 
-def to_ir(graph: Any) -> GraphIR:
+def to_ir(graph: object) -> GraphIR:
     """
     Convert a py3plex graph to Intermediate Representation.
     
@@ -347,7 +394,7 @@ def to_ir(graph: Any) -> GraphIR:
             )
 
 
-def _multilayer_graph_to_ir(graph) -> GraphIR:
+def _multilayer_graph_to_ir(graph: MultiLayerGraph) -> GraphIR:
     """Convert MultiLayerGraph to GraphIR."""
     
     # Extract nodes - graph.nodes is Dict[NodeID, Node], iterate over .values()
@@ -370,14 +417,14 @@ def _multilayer_graph_to_ir(graph) -> GraphIR:
         node_layers = None
     
     # Extract edges
-    edge_id_list = []
-    src_list = []
-    dst_list = []
-    edge_order_list = []
-    src_layer_list = []
-    dst_layer_list = []
-    key_list = []
-    edge_attrs_records = []
+    edge_id_list: List[Hashable] = []
+    src_list: List[Hashable] = []
+    dst_list: List[Hashable] = []
+    edge_order_list: List[int] = []
+    src_layer_list: List[Optional[Hashable]] = []
+    dst_layer_list: List[Optional[Hashable]] = []
+    key_list: List[Hashable] = []
+    edge_attrs_records: List[Dict[str, object]] = []
     
     for idx, edge in enumerate(graph.edges):
         edge_id_list.append(f"e{idx}")  # Generate edge IDs
@@ -441,7 +488,7 @@ def _multilayer_graph_to_ir(graph) -> GraphIR:
     return GraphIR(nodes=nodes, edges=edges, meta=meta)
 
 
-def _multinet_to_ir(graph) -> GraphIR:
+def _multinet_to_ir(graph: Any) -> GraphIR:
     """Convert multi_layer_network to GraphIR."""
     # This handles the core.multinet.multi_layer_network class
     # Get NetworkX graph from the multi_layer_network
@@ -531,7 +578,19 @@ def _multinet_to_ir(graph) -> GraphIR:
     return GraphIR(nodes=nodes, edges=edges, meta=meta)
 
 
-def from_ir(ir: GraphIR, target_type: str = "multilayer_graph") -> Any:
+@overload
+def from_ir(ir: GraphIR, target_type: Literal["multilayer_graph"] = "multilayer_graph") -> MultiLayerGraph: ...
+
+
+@overload
+def from_ir(ir: GraphIR, target_type: Literal["multi_layer_network"]) -> multi_layer_network[Hashable]: ...
+
+
+@overload
+def from_ir(ir: GraphIR, target_type: str) -> Union[MultiLayerGraph, multi_layer_network[Hashable]]: ...
+
+
+def from_ir(ir: GraphIR, target_type: str = "multilayer_graph") -> Union[MultiLayerGraph, multi_layer_network[Hashable]]:
     """
     Convert Intermediate Representation to a py3plex graph.
     
@@ -556,7 +615,7 @@ def from_ir(ir: GraphIR, target_type: str = "multilayer_graph") -> Any:
         )
 
 
-def _ir_to_multilayer_graph(ir: GraphIR):
+def _ir_to_multilayer_graph(ir: GraphIR) -> MultiLayerGraph:
     """Convert GraphIR to MultiLayerGraph."""
     from py3plex.io.schema import Edge, Layer, MultiLayerGraph, Node
     
@@ -624,7 +683,7 @@ def _ir_to_multilayer_graph(ir: GraphIR):
     return graph
 
 
-def _ir_to_multinet(ir: GraphIR):
+def _ir_to_multinet(ir: GraphIR) -> multi_layer_network[Hashable]:
     """Convert GraphIR to multi_layer_network."""
     from py3plex.core.multinet import multi_layer_network
     import networkx as nx

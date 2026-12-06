@@ -50,7 +50,11 @@ from dataclasses import dataclass, field
 from typing import (
     Any,
     Callable,
+    Collection,
+    Dict,
+    Hashable,
     Iterable,
+    Iterator,
 )
 
 # We try to import pandas; if unavailable, we define a stub for type hints
@@ -61,6 +65,8 @@ except ImportError:
     pd = None  # type: ignore
     PANDAS_AVAILABLE = False
 
+GraphRow = Dict[str, object]
+
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Adapter functions for py3plex
@@ -68,8 +74,8 @@ except ImportError:
 
 
 def _get_node_dicts(
-    multinet: Any, layers: list[str] | None = None
-) -> list[dict[str, Any]]:
+    multinet: Any, layers: Collection[Hashable] | None = None
+) -> list[GraphRow]:
     """Extract node dictionaries from a py3plex multinet.
 
     This adapter creates node dicts with at least 'id', 'layer', and 'degree'
@@ -85,7 +91,7 @@ def _get_node_dicts(
     if multinet.core_network is None:
         return []
 
-    node_dicts: list[dict[str, Any]] = []
+    node_dicts: list[GraphRow] = []
     degree_map = dict(multinet.core_network.degree())
 
     for node in multinet.get_nodes(data=True):
@@ -108,7 +114,7 @@ def _get_node_dicts(
         if layers is not None and layer not in layers:
             continue
 
-        node_dict: dict[str, Any] = {
+        node_dict: GraphRow = {
             "id": node_id,
             "layer": layer,
             "degree": degree_map.get(node_tuple, 0),
@@ -127,8 +133,8 @@ def _get_node_dicts(
 
 
 def _get_edge_dicts(
-    multinet: Any, layers: list[str] | None = None
-) -> list[dict[str, Any]]:
+    multinet: Any, layers: Collection[Hashable] | None = None
+) -> list[GraphRow]:
     """Extract edge dictionaries from a py3plex multinet.
 
     This adapter creates edge dicts with 'source', 'target', 'source_layer',
@@ -144,7 +150,7 @@ def _get_edge_dicts(
     if multinet.core_network is None:
         return []
 
-    edge_dicts: list[dict[str, Any]] = []
+    edge_dicts: list[GraphRow] = []
 
     for edge in multinet.get_edges(data=True):
         # edge is typically ((source_id, source_layer), (target_id, target_layer), edge_data)
@@ -174,7 +180,7 @@ def _get_edge_dicts(
             if source_layer not in layers and target_layer not in layers:
                 continue
 
-        edge_dict: dict[str, Any] = {
+        edge_dict: GraphRow = {
             "source": source_id,
             "target": target_id,
             "source_layer": source_layer,
@@ -199,7 +205,7 @@ def _get_edge_dicts(
 # ═══════════════════════════════════════════════════════════════════════════════
 
 
-def _safe_eval_expr(expr: str, context: dict) -> bool:
+def _safe_eval_expr(expr: str, context: GraphRow) -> bool:
     """Evaluate a filter expression in the restricted expression language."""
     from py3plex._safe_expression import evaluate_expression
 
@@ -234,7 +240,7 @@ class GroupedNodeFrame:
     group_fields: tuple[str, ...]
 
     def summarise(
-        self, **aggregations: tuple[str, Callable[[list[Any]], Any]]
+        self, **aggregations: tuple[str, Callable[[list[Any]], object]]
     ) -> NodeFrame:
         """Compute aggregations for each group.
 
@@ -255,7 +261,7 @@ class GroupedNodeFrame:
             >>> df = result.to_pandas()
         """
         # Group the data
-        groups: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+        groups: dict[tuple[object, ...], list[GraphRow]] = {}
         for item in self.parent._data:
             key = tuple(item.get(f) for f in self.group_fields)
             if key not in groups:
@@ -263,9 +269,9 @@ class GroupedNodeFrame:
             groups[key].append(item)
 
         # Compute aggregations for each group
-        summaries: list[dict[str, Any]] = []
+        summaries: list[GraphRow] = []
         for group_key, items in groups.items():
-            summary: dict[str, Any] = {}
+            summary: GraphRow = {}
 
             # Add group key values
             for i, field_name in enumerate(self.group_fields):
@@ -321,7 +327,7 @@ class NodeFrame:
     """
 
     multinet: Any
-    data: list[dict[str, Any]] = field(default_factory=list)
+    data: list[GraphRow] = field(default_factory=list)
 
     # Create private property aliases for internal use
     @property
@@ -329,7 +335,7 @@ class NodeFrame:
         return self.multinet
 
     @property
-    def _data(self) -> list[dict[str, Any]]:
+    def _data(self) -> list[GraphRow]:
         return self.data
 
     def filter(self, predicate: Callable[[dict[str, Any]], bool]) -> NodeFrame:
@@ -398,7 +404,7 @@ class NodeFrame:
         return NodeFrame(multinet=self._multinet, data=new_data)
 
     def mutate(
-        self, **new_fields: Callable[[dict[str, Any]], Any]
+        self, **new_fields: Callable[[dict[str, Any]], object]
     ) -> NodeFrame:
         """Compute new attributes from existing dict values.
 
@@ -566,7 +572,7 @@ class NodeFrame:
                 if not k.startswith("_")
             )
 
-        seen: set[tuple[Any, ...]] = set()
+        seen: set[tuple[object, ...]] = set()
         new_data = []
         for item in self._data:
             key = tuple(item.get(f) for f in fields)
@@ -700,7 +706,7 @@ class NodeFrame:
         new_data = self._data[start:end]
         return NodeFrame(multinet=self._multinet, data=new_data)
 
-    def first(self) -> dict[str, Any] | None:
+    def first(self) -> GraphRow | None:
         """Return the first node dict or None if empty.
 
         Terminal operation that returns a single item.
@@ -713,7 +719,7 @@ class NodeFrame:
         """
         return self._data[0] if self._data else None
 
-    def last(self) -> dict[str, Any] | None:
+    def last(self) -> GraphRow | None:
         """Return the last node dict or None if empty.
 
         Terminal operation that returns a single item.
@@ -726,7 +732,7 @@ class NodeFrame:
         """
         return self._data[-1] if self._data else None
 
-    def collect(self) -> list[dict[str, Any]]:
+    def collect(self) -> list[GraphRow]:
         """Return all node dicts as a list.
 
         Terminal operation that returns the underlying data.
@@ -739,7 +745,7 @@ class NodeFrame:
         """
         return list(self._data)
 
-    def pluck(self, field: str) -> list[Any]:
+    def pluck(self, field: str) -> list[object]:
         """Extract values for a single field as a list.
 
         Args:
@@ -770,7 +776,7 @@ class NodeFrame:
         """
         return GroupedNodeFrame(parent=self, group_fields=tuple(fields))
 
-    def to_pandas(self) -> Any:
+    def to_pandas(self) -> pd.DataFrame:
         """Convert the current selection to a pandas DataFrame.
 
         Returns:
@@ -865,7 +871,7 @@ class NodeFrame:
         """Return the number of nodes in the current selection."""
         return len(self._data)
 
-    def __iter__(self) -> Iterable[dict[str, Any]]:
+    def __iter__(self) -> Iterator[GraphRow]:
         """Iterate over node dicts in the current selection."""
         return iter(self._data)
 
@@ -894,7 +900,7 @@ class GroupedEdgeFrame:
     group_fields: tuple[str, ...]
 
     def summarise(
-        self, **aggregations: tuple[str, Callable[[list[Any]], Any]]
+        self, **aggregations: tuple[str, Callable[[list[Any]], object]]
     ) -> EdgeFrame:
         """Compute aggregations for each group.
 
@@ -905,7 +911,7 @@ class GroupedEdgeFrame:
             A new EdgeFrame whose "edges" are group summaries
         """
         # Group the data
-        groups: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+        groups: dict[tuple[object, ...], list[GraphRow]] = {}
         for item in self.parent._data:
             key = tuple(item.get(f) for f in self.group_fields)
             if key not in groups:
@@ -913,9 +919,9 @@ class GroupedEdgeFrame:
             groups[key].append(item)
 
         # Compute aggregations for each group
-        summaries: list[dict[str, Any]] = []
+        summaries: list[GraphRow] = []
         for group_key, items in groups.items():
-            summary: dict[str, Any] = {}
+            summary: GraphRow = {}
 
             # Add group key values
             for i, field_name in enumerate(self.group_fields):
@@ -969,7 +975,7 @@ class EdgeFrame:
     """
 
     multinet: Any
-    data: list[dict[str, Any]] = field(default_factory=list)
+    data: list[GraphRow] = field(default_factory=list)
 
     # Create private property aliases for internal use
     @property
@@ -977,7 +983,7 @@ class EdgeFrame:
         return self.multinet
 
     @property
-    def _data(self) -> list[dict[str, Any]]:
+    def _data(self) -> list[GraphRow]:
         return self.data
 
     def filter(self, predicate: Callable[[dict[str, Any]], bool]) -> EdgeFrame:
@@ -1043,7 +1049,7 @@ class EdgeFrame:
         return EdgeFrame(multinet=self._multinet, data=new_data)
 
     def mutate(
-        self, **new_fields: Callable[[dict[str, Any]], Any]
+        self, **new_fields: Callable[[dict[str, Any]], object]
     ) -> EdgeFrame:
         """Compute new attributes from existing dict values.
 
@@ -1172,7 +1178,7 @@ class EdgeFrame:
                 if not k.startswith("_")
             )
 
-        seen: set[tuple[Any, ...]] = set()
+        seen: set[tuple[object, ...]] = set()
         new_data = []
         for item in self._data:
             key = tuple(item.get(f) for f in fields)
@@ -1305,7 +1311,7 @@ class EdgeFrame:
         new_data = self._data[start:end]
         return EdgeFrame(multinet=self._multinet, data=new_data)
 
-    def first(self) -> dict[str, Any] | None:
+    def first(self) -> GraphRow | None:
         """Return the first edge dict or None if empty.
 
         Terminal operation that returns a single item.
@@ -1318,7 +1324,7 @@ class EdgeFrame:
         """
         return self._data[0] if self._data else None
 
-    def last(self) -> dict[str, Any] | None:
+    def last(self) -> GraphRow | None:
         """Return the last edge dict or None if empty.
 
         Terminal operation that returns a single item.
@@ -1331,7 +1337,7 @@ class EdgeFrame:
         """
         return self._data[-1] if self._data else None
 
-    def collect(self) -> list[dict[str, Any]]:
+    def collect(self) -> list[GraphRow]:
         """Return all edge dicts as a list.
 
         Terminal operation that returns the underlying data.
@@ -1344,7 +1350,7 @@ class EdgeFrame:
         """
         return list(self._data)
 
-    def pluck(self, field: str) -> list[Any]:
+    def pluck(self, field: str) -> list[object]:
         """Extract values for a single field as a list.
 
         Args:
@@ -1374,7 +1380,7 @@ class EdgeFrame:
         """
         return GroupedEdgeFrame(parent=self, group_fields=tuple(fields))
 
-    def to_pandas(self) -> Any:
+    def to_pandas(self) -> pd.DataFrame:
         """Convert the current selection to a pandas DataFrame.
 
         Returns:
@@ -1407,7 +1413,7 @@ class EdgeFrame:
         """Return the number of edges in the current selection."""
         return len(self._data)
 
-    def __iter__(self) -> Iterable[dict[str, Any]]:
+    def __iter__(self) -> Iterator[GraphRow]:
         """Iterate over edge dicts in the current selection."""
         return iter(self._data)
 
@@ -1421,7 +1427,7 @@ class EdgeFrame:
 # ═══════════════════════════════════════════════════════════════════════════════
 
 
-def nodes(multinet: Any, layers: list[str] | None = None) -> NodeFrame:
+def nodes(multinet: Any, layers: Collection[Hashable] | None = None) -> NodeFrame:
     """Create a NodeFrame from a py3plex multi_layer_network.
 
     This is the main entry point for working with nodes in a chainable way.
@@ -1446,7 +1452,7 @@ def nodes(multinet: Any, layers: list[str] | None = None) -> NodeFrame:
     return NodeFrame(multinet=multinet, data=data)
 
 
-def edges(multinet: Any, layers: list[str] | None = None) -> EdgeFrame:
+def edges(multinet: Any, layers: Collection[Hashable] | None = None) -> EdgeFrame:
     """Create an EdgeFrame from a py3plex multi_layer_network.
 
     This is the main entry point for working with edges in a chainable way.

@@ -1,58 +1,71 @@
 # core data structures
 
+from __future__ import annotations
+
+from typing import Dict, Generic, Hashable, List, Optional, Set
+
 import networkx as nx
 import numpy as np
 import scipy.sparse as sp
 
 from .decomposition import get_calculation_method
+from py3plex.core.types import LayerGraph, NodeId
 
 
-class Class:
-    def __init__(self, lab_id, name, members):
+class Class(Generic[NodeId]):
+    def __init__(self, lab_id: Hashable, name: str, members: List[NodeId]) -> None:
         self.name = name
         self.id = lab_id
         self.index = -1
         self.members = members  # ids of members calculated using hierarchy of labels
-        self.member_indices = []
-        self.train_indices = []  # indices of training instances with this label
-        self.validate_indices = []  # indices of validate instances with this label
-        self.test_indices = []  # indices of test instances with this label
-        self.train_members = (
+        self.member_indices: List[int] = []
+        self.train_indices: List[int] = []  # indices of training instances with this label
+        self.validate_indices: List[int] = []  # indices of validate instances with this label
+        self.test_indices: List[int] = []  # indices of test instances with this label
+        self.basic_members: Set[NodeId]
+        self.train_members: Set[NodeId] = (
             set()
         )  # ids of train members (intersection of basic_members and the train set)
-        self.test_members = (
+        self.test_members: Set[NodeId] = (
             set()
         )  # ids of test members (intersection of basic_members and the test set)
-        self.validate_members = (
+        self.validate_members: Set[NodeId] = (
             set()
         )  # ids of validate members (intersection of basic_members and the validate set)
-        self.not_test_members = set()
+        self.not_test_members: Set[NodeId] = set()
+        self.not_test_members_num: int
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return self.name
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.name
 
 
-class HeterogeneousInformationNetwork:
-    def __init__(self, network, label_delimiter, weight_tag=False, target_tag=True):
-        self.label_list = []  # list of labels.
-        self.labels_by_id = {}  # IDs of each label
+class HeterogeneousInformationNetwork(Generic[NodeId]):
+    def __init__(
+        self,
+        network: Optional[LayerGraph[NodeId]],
+        label_delimiter: str,
+        weight_tag: bool = False,
+        target_tag: bool = True,
+    ) -> None:
+        self.label_list: List[Class[NodeId]] = []  # list of labels.
+        self.labels_by_id: Dict[Hashable, Class[NodeId]] = {}  # IDs of each label
         self.graph = network
         self.target_tag = target_tag
-        self.node_list = []  # List of all nodes in decomposition
-        self.node_indices = {}  # Indices of all nodes in decomposition
+        self.node_list: List[NodeId] = []  # List of all nodes in decomposition
+        self.node_indices: Dict[NodeId, int] = {}  # Indices of all nodes in decomposition
         self.basic_type = None  # Basic node type (for decomposition)
         self.label_array = None
         self.label_matrix = None
 
-        self.train_indices = []
-        self.validate_indices = []
-        self.test_indices = []
-        self.train_ids = set()
-        self.validate_ids = set()
-        self.test_ids = set()
+        self.train_indices: List[int] = []
+        self.validate_indices: List[int] = []
+        self.test_indices: List[int] = []
+        self.train_ids: Set[NodeId] = set()
+        self.validate_ids: Set[NodeId] = set()
+        self.test_ids: Set[NodeId] = set()
 
         self.weighted = weight_tag  # include info on weighted edges
 
@@ -74,7 +87,7 @@ class HeterogeneousInformationNetwork:
         if network is not None:
             self.process_network(label_delimiter)
 
-    def add_label(self, node, label_id, label_name=None):
+    def add_label(self, node: NodeId, label_id: Hashable, label_name: Optional[str] = None) -> None:
         if label_name is None:
             label_name = str(label_id)
         if label_id in self.labels_by_id:
@@ -88,7 +101,7 @@ class HeterogeneousInformationNetwork:
             new_class.index = len(self.label_list) - 1
             self.graph.nodes[node]["labels"].append(new_class)
 
-    def process_network(self, label_delimiter):
+    def process_network(self, label_delimiter: str) -> None:
         if self.target_tag:
             basic_types = {
                 self.graph.nodes[x]["type"]

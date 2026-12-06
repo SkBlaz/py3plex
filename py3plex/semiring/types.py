@@ -3,12 +3,20 @@
 This module provides type aliases and data structures for semiring operations.
 """
 
-from typing import Any, Callable, Dict, List, Optional, Protocol
+from typing import TYPE_CHECKING, Any, Callable, Dict, Generic, Hashable, List, Optional, Protocol, TypeVar
 from dataclasses import dataclass, field
 
 
+if TYPE_CHECKING:
+    from typing_extensions import TypeVar as TypeVarWithDefault
+
+    SemiringValue = TypeVarWithDefault("SemiringValue", default=object)
+else:
+    SemiringValue = TypeVar("SemiringValue")
+
+
 # Type alias for edge lift functions
-LiftFn = Callable[[Dict[str, Any]], Any]
+LiftFn = Callable[[Dict[str, Any]], SemiringValue]
 
 
 class EdgeView(Protocol):
@@ -18,12 +26,12 @@ class EdgeView(Protocol):
     """
     
     @property
-    def source(self) -> Any:
+    def source(self) -> Hashable:
         """Source node."""
         ...
     
     @property
-    def target(self) -> Any:
+    def target(self) -> Hashable:
         """Target node."""
         ...
     
@@ -34,7 +42,7 @@ class EdgeView(Protocol):
 
 
 @dataclass
-class PathResult:
+class PathResult(Generic[SemiringValue]):
     """Result of a semiring path computation.
     
     Attributes:
@@ -42,6 +50,6 @@ class PathResult:
         path: Optional path witness (list of nodes or edges)
         meta: Additional metadata (e.g., algorithm used, iterations)
     """
-    value: Any
+    value: SemiringValue
     path: Optional[List[Any]] = None
     meta: Dict[str, Any] = field(default_factory=dict)

@@ -30,13 +30,14 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 
-DEFAULT_MIN_COVERAGE = 79.0
+DEFAULT_MIN_COVERAGE = 83.0
+MYPY_TIMEOUT_SECONDS = 1200
 
 
 def run_mypy_coverage(
     package_path: Path,
     temp_dir: Path,
-    working_dir: Path,
+    working_dir: Optional[Path] = None,
     extra_args: Optional[List[str]] = None,
 ) -> Tuple[str, int]:
     """
@@ -68,19 +69,23 @@ def run_mypy_coverage(
         cmd.extend(extra_args)
     
     try:
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=300,
-            cwd=working_dir,
-        )
+        run_kwargs = {
+            "capture_output": True,
+            "text": True,
+            "timeout": MYPY_TIMEOUT_SECONDS,
+        }
+        if working_dir is not None:
+            run_kwargs["cwd"] = working_dir
+        result = subprocess.run(cmd, **run_kwargs)
         
         txt_report = txt_dir / "index.txt"
         return str(txt_report), result.returncode
     
     except subprocess.TimeoutExpired:
-        print("Error: mypy timed out after 5 minutes", file=sys.stderr)
+        print(
+            f"Error: mypy timed out after {MYPY_TIMEOUT_SECONDS // 60} minutes",
+            file=sys.stderr,
+        )
         sys.exit(1)
     except FileNotFoundError:
         print("Error: mypy not found. Install with: pip install mypy lxml", file=sys.stderr)
@@ -265,7 +270,11 @@ def main():
     
     with tempfile.TemporaryDirectory() as temp_dir:
         temp_path = Path(temp_dir)
-        report_path, exit_code = run_mypy_coverage(package_path, temp_path, repo_root)
+        report_path, exit_code = run_mypy_coverage(
+            package_path,
+            temp_path,
+            working_dir=repo_root,
+        )
         
         # Parse results
         metrics = parse_linecount_report(report_path)
@@ -281,7 +290,7 @@ def main():
             report_path, exit_code = run_mypy_coverage(
                 package_path,
                 temp_path,
-                repo_root,
+                working_dir=repo_root,
                 extra_args=["--no-site-packages", "--python-version", "3.10"],
             )
             metrics = parse_linecount_report(report_path)
