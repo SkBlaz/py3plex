@@ -5,6 +5,8 @@ This module implements algorithms for node ranking and hierarchical clustering
 in networks, including parallel PageRank computation and hierarchical merging.
 """
 
+from __future__ import annotations
+
 import multiprocessing as mp
 from collections import defaultdict
 

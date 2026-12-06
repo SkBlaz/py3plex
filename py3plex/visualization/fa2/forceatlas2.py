@@ -18,6 +18,8 @@
 #
 # Available under the GPLv3
 
+from __future__ import annotations
+
 import random
 import time
 from typing import Any, Optional, Sequence
