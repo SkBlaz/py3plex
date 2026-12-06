@@ -6,6 +6,14 @@ This page summarizes the release history of py3plex. For granular, date-stamped 
 Release History
 ---------------
 
+Version 2.0.95
+~~~~~~~~~~~~~~
+
+Released on 2026-12-06. This release improves type coverage, DSL performance,
+link-prediction evaluation, researcher onboarding, and documentation.
+See the `GitHub release notes <https://github.com/SkBlaz/py3plex/releases>`_
+for the changes and linked pull requests.
+
 Version 2.0.94
 ~~~~~~~~~~~~~~
 
