@@ -501,12 +501,14 @@ def execute_ast(
     )
     counts = None
     from py3plex.core.multinet import multi_layer_network
+    from py3plex.core.nx_compat import _edge_count
+
     if (type(network) is multi_layer_network
             and network.network_type == "multilayer"
             and isinstance(network.core_network, nx.Graph)):
         counts = (
             network.core_network.number_of_nodes(),
-            network.core_network.number_of_edges(),
+            _edge_count(network.core_network),
             tuple(network.layers),
         )
     if optimizer_enabled:
@@ -537,7 +539,7 @@ def execute_ast(
     if planner_config or explain_plan:
         from .planner import plan_query
         from .errors import DslError
-        
+
         try:
             planned_query = plan_query(query, network, params, planner_config, counts=counts)
         except DslError:
@@ -644,7 +646,7 @@ def execute_ast(
     if progress:
         logger.info("Step 1: Binding parameters")
     bound_query = _bind_parameters(query, params)
-    
+
     if progress:
         # Show query pipeline summary after binding
         _log_query_summary(bound_query.select, logger)
@@ -735,17 +737,17 @@ def execute_ast(
 
         # Finalize and attach provenance
         prov_dict = provenance_builder.build()
-        
+
         # Add plan metadata if planner was used
         if planned_query:
             prov_dict["query"]["plan_hash"] = planned_query.plan_hash
             prov_dict["backend"]["cache"] = {}  # Will be populated during execution
             prov_dict["performance"]["plan_ms"] = planned_query.plan_meta.get("plan_time_ms", 0)
-            
+
             # Add plan to result metadata if explain_plan is True
             if explain_plan:
                 result.meta["plan"] = planned_query.to_dict()
-        
+
         # Merge UQ provenance if it was set
         if hasattr(provenance_builder, '_uq_provenance'):
             prov_dict["uq"] = provenance_builder._uq_provenance
@@ -823,31 +825,31 @@ def execute_ast(
     if bound_query.select.contract_spec is not None:
         if progress:
             logger.info("Step 5: Evaluating robustness contract")
-        
+
         # Import contract evaluation engine
         from py3plex.contracts.engine import evaluate_contract
-        
+
         # Infer conclusion type from query structure
         conclusion_type = _infer_conclusion_type(bound_query.select)
         top_k = bound_query.select.limit
-        
+
         # Infer metric from computed measures
         metric = None
         if bound_query.select.compute:
             metric = bound_query.select.compute[0].name
-        
+
         # Create a QueryBuilder from the SelectStmt for re-execution
         # We need to pass the original query builder that can be re-executed
         # For now, we'll create a minimal wrapper
         class QueryBuilderWrapper:
             def __init__(self, select_stmt):
                 self._select = select_stmt
-            
+
             def execute(self, network):
                 return _execute_select(network, self._select, params, progress=False)
-        
+
         query_builder_wrapper = QueryBuilderWrapper(bound_query.select)
-        
+
         # Evaluate contract
         contract_result = evaluate_contract(
             baseline_result=result,
@@ -858,19 +860,19 @@ def execute_ast(
             top_k=top_k,
             metric=metric,
         )
-        
+
         # Check if contract failed in hard mode
         if bound_query.select.contract_spec.contract.mode == "hard" and not contract_result.contract_ok:
             # Raise exception in hard mode
-            
+
             class ContractViolation(Exception):
                 """Contract violation exception (hard mode)."""
                 def __init__(self, contract_result):
                     self.contract_result = contract_result
                     super().__init__(f"Contract violated: {contract_result.failure_mode.value if contract_result.failure_mode else 'unknown'}")
-            
+
             raise ContractViolation(contract_result)
-        
+
         # Return ContractResult in soft mode (or if passed)
         return contract_result
 
@@ -2509,8 +2511,8 @@ def _execute_select(
             from .fastpath import match_fastpath, build_fast_index, fast_select_nodes, fast_select_edges
             _fp_plan = match_fastpath(select)
             if _fp_plan is not None:
-                _fp_idx = build_fast_index(network, _fp_plan)
                 fp_stage_start = time.monotonic()
+                _fp_idx = build_fast_index(network, _fp_plan)
                 if _fp_plan.target == "nodes":
                     items = fast_select_nodes(_fp_plan, _fp_idx)
                 else:
@@ -2859,6 +2861,8 @@ def _execute_select(
                     )
                     attributes[compute_item.result_name] = {}
 
+    _record_timing("compute", (time.monotonic() - stage_start) * 1000)
+    stage_start = time.monotonic()
     # Step 4.5: Apply grouping, per-group operations, and coverage filtering
     grouping_metadata = None
     if select.group_by or select.limit_per_group is not None or select.coverage_mode:
@@ -2932,6 +2936,7 @@ def _execute_select(
 
     # Keep eligible items for measuring the rank cutoff after LIMIT.
     ranking_items = items
+    stage_start = time.monotonic()
     # Step 6: Apply global LIMIT (if not already applied early)
     if select.limit is not None and not early_limit_applied:
         if progress:
@@ -6861,23 +6866,23 @@ def _execute_nodes_with_community(
     to the network, then continues with normal node query execution.
     """
     logger = logging.getLogger(__name__)
-    
+
     # Extract community config
     config = select.community_config
     method = config.get("method", "leiden")
     partition_name = config.get("partition_name", "default")
-    
+
     if progress:
         logger.info(f"Running {method} community detection (deterministic)")
-    
+
     # Get community detection function
     from .community_uq import _get_community_function
-    
+
     community_func = _get_community_function(method)
-    
+
     # Run once deterministically
     random_state = config.get("random_state", 0)
-    
+
     # Build kwargs for community function
     func_kwargs = {
         'seed': random_state,
@@ -6885,27 +6890,27 @@ def _execute_nodes_with_community(
         'omega': config.get("omega", 1.0),
         'n_iterations': config.get("n_iterations", 2),
     }
-    
+
     # Only pass k if it's provided (for spectral clustering methods)
     if config.get("k") is not None:
         func_kwargs['k'] = config.get("k")
-    
+
     # Add any other config items not already handled
     func_kwargs.update({k: v for k, v in config.items() if k not in ['method', 'partition_name', 'random_state', 'gamma', 'omega', 'n_iterations', 'k']})
-    
+
     partition_dict = community_func(network, **func_kwargs)
-    
+
     # Attach partition to network
     network.assign_partition(partition_dict, name=partition_name)
-    
+
+    n_communities = len(set(partition_dict.values()))
     if progress:
-        n_communities = len(set(partition_dict.values()))
         logger.info(f"Detected {n_communities} communities, attached as '{partition_name}'")
-    
+
     # Now execute normal node query
     # Clear community_config to avoid recursion
     select.community_config = None
-    
+
     result = _execute_select(
         network, select, params, progress,
         provenance_builder=provenance_builder,
@@ -6920,7 +6925,7 @@ def _execute_nodes_with_community(
         for item in result.items
         if item in network.core_network
     }
-    
+
     # Add community metadata
     result.meta["community_detection"] = {
         "method": method,
@@ -6932,7 +6937,7 @@ def _execute_nodes_with_community(
             "random_state": random_state,
         }
     }
-    
+
     return result
 
 

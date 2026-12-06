@@ -6,6 +6,7 @@ program hash, and execution context.
 
 from collections import OrderedDict
 from dataclasses import dataclass
+from itertools import islice
 from threading import RLock
 from typing import Any, Dict, Optional, Tuple
 import hashlib
@@ -75,6 +76,25 @@ def graph_fingerprint(network: Any) -> str:
 
     def emit_list(records, emit_record):
         digest.update(b'["list", [')
+        if emit_record is emit:
+            records = iter(records)
+            first = True
+            while True:
+                batch = list(islice(records, 32))
+                if not batch:
+                    break
+                if not first:
+                    digest.update(b", ")
+                try:
+                    payload = json.dumps(
+                        [_cache_value(record) for record in batch], allow_nan=False
+                    )
+                except RecursionError as exc:
+                    raise ValueError("Nested value cannot be safely hashed") from exc
+                digest.update(payload[1:-1].encode())
+                first = False
+            digest.update(b"]]")
+            return
         for index, record in enumerate(records):
             if index:
                 digest.update(b", ")

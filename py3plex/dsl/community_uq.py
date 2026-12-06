@@ -266,13 +266,13 @@ def _get_community_function(method: str):
         from py3plex.algorithms.community_detection.leiden_multilayer import (
             leiden_multilayer
         )
-        
+
         def leiden_wrapper(network, seed=None, gamma=1.0, omega=1.0, **kwargs):
             """Wrapper for leiden_multilayer."""
             # Filter out n_iterations as leiden uses max_iter
             if 'n_iterations' in kwargs:
                 kwargs['max_iter'] = kwargs.pop('n_iterations')
-            
+
             result = leiden_multilayer(
                 network,
                 resolution=gamma,
@@ -281,39 +281,37 @@ def _get_community_function(method: str):
                 **kwargs
             )
             return result.communities
-        
+
         return leiden_wrapper
-    
+
     elif method == "louvain":
-        from py3plex.algorithms.community_detection.community_louvain import (
-            multilayer_louvain
+        from py3plex.algorithms.community_detection.multilayer_modularity import (
+            louvain_multilayer,
         )
-        
+
         def louvain_wrapper(network, seed=None, gamma=1.0, omega=1.0, **kwargs):
-            """Wrapper for multilayer_louvain."""
+            """Wrapper for the partition-returning multilayer Louvain API."""
+            iterations = kwargs.pop("n_iterations", 100)
+            kwargs.setdefault("max_iter", iterations)
             # Louvain returns partition dict directly
-            partition = multilayer_louvain(
-                network,
-                resolution_parameter=gamma,
-                interlayer_weight=omega,
-                seed=seed,
-                **kwargs
+            partition = louvain_multilayer(
+                network, gamma=gamma, omega=omega, random_state=seed, **kwargs
             )
             return partition
-        
+
         return louvain_wrapper
-    
+
     elif method == "label_propagation_supra":
         from py3plex.algorithms.community_detection.label_propagation import (
             multilayer_label_propagation_supra
         )
-        
+
         def lp_supra_wrapper(network, seed=None, omega=1.0, **kwargs):
             """Wrapper for multilayer_label_propagation_supra."""
             # Extract relevant parameters
             max_iter = kwargs.get('max_iter', 100)
             projection = kwargs.get('projection', 'none')
-            
+
             result = multilayer_label_propagation_supra(
                 network,
                 omega=omega,
@@ -322,19 +320,19 @@ def _get_community_function(method: str):
                 projection=projection,
             )
             return result.get("partition_supra", {})
-        
+
         return lp_supra_wrapper
-    
+
     elif method == "label_propagation_consensus":
         from py3plex.algorithms.community_detection.label_propagation import (
             multiplex_label_propagation_consensus
         )
-        
+
         def lp_consensus_wrapper(network, seed=None, **kwargs):
             """Wrapper for multiplex_label_propagation_consensus."""
             max_iter = kwargs.get('max_iter', 25)
             inner_max_iter = kwargs.get('inner_max_iter', 50)
-            
+
             result = multiplex_label_propagation_consensus(
                 network,
                 max_iter=max_iter,
@@ -345,14 +343,14 @@ def _get_community_function(method: str):
             # But DSL expects (node, layer) tuples
             # Use labels_by_layer which has the correct format
             return result.get("labels_by_layer", {})
-        
+
         return lp_consensus_wrapper
-    
+
     elif method == "spectral_multilayer_supra":
         from py3plex.algorithms.community_detection.spectral_multilayer import (
             spectral_multilayer_supra
         )
-        
+
         def spectral_supra_wrapper(network, seed=None, omega=1.0, k=None, **kwargs):
             """Wrapper for spectral_multilayer_supra."""
             if k is None:
@@ -360,7 +358,7 @@ def _get_community_function(method: str):
                     "k parameter required for spectral clustering",
                     suggestions=["Provide k (number of communities)"]
                 )
-            
+
             result = spectral_multilayer_supra(
                 network,
                 k=k,
@@ -368,7 +366,7 @@ def _get_community_function(method: str):
                 random_state=seed,
                 **kwargs
             )
-            
+
             # Convert node-level partition to (node, layer) format
             partition_node_layer = {}
             layer_data = network.get_layers()
@@ -377,16 +375,16 @@ def _get_community_function(method: str):
                 comm_id = result["partition_nodes"][node]
                 for layer in all_layers:
                     partition_node_layer[(node, layer)] = comm_id
-            
+
             return partition_node_layer
-        
+
         return spectral_supra_wrapper
-    
+
     elif method == "spectral_multilayer_multiplex":
         from py3plex.algorithms.community_detection.spectral_multilayer import (
             spectral_multilayer_multiplex
         )
-        
+
         def spectral_multiplex_wrapper(network, seed=None, k=None, **kwargs):
             """Wrapper for spectral_multilayer_multiplex."""
             if k is None:
@@ -394,14 +392,14 @@ def _get_community_function(method: str):
                     "k parameter required for spectral clustering",
                     suggestions=["Provide k (number of communities)"]
                 )
-            
+
             result = spectral_multilayer_multiplex(
                 network,
                 k=k,
                 random_state=seed,
                 **kwargs
             )
-            
+
             # Convert node-level partition to (node, layer) format
             partition_node_layer = {}
             layer_data = network.get_layers()
@@ -410,11 +408,11 @@ def _get_community_function(method: str):
                 comm_id = result["partition_nodes"][node]
                 for layer in all_layers:
                     partition_node_layer[(node, layer)] = comm_id
-            
+
             return partition_node_layer
-        
+
         return spectral_multiplex_wrapper
-    
+
     else:
         raise AlgorithmError(
             f"Unsupported community detection method for UQ: {method}",

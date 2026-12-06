@@ -34,6 +34,25 @@ except ImportError:
 NX_VERSION = tuple(map(int, nx.__version__.split(".")[:2]))
 
 
+def _edge_count(graph: Any) -> int:
+    """Count standard adjacency storage without constructing degree views."""
+    kinds = (nx.Graph, nx.DiGraph, nx.MultiGraph, nx.MultiDiGraph)
+    if type(graph) not in kinds or "number_of_edges" in graph.__dict__:
+        return graph.number_of_edges()
+    adjacency = graph._adj
+    if graph.is_multigraph():
+        count = sum(
+            sum(map(len, neighbors.values())) for neighbors in adjacency.values()
+        )
+        loops = sum(
+            len(neighbors.get(node, ())) for node, neighbors in adjacency.items()
+        )
+    else:
+        count = sum(map(len, adjacency.values()))
+        loops = sum(node in neighbors for node, neighbors in adjacency.items())
+    return count if graph.is_directed() else (count + loops) // 2
+
+
 def _add_multiedges(graph: Any, records: Any) -> None:
     """Insert keyed records with NetworkX order/key/update semantics.
 
