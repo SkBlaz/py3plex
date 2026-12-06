@@ -1,13 +1,13 @@
 Reproducing the Book's Calculations
 ===================================
 
-The release number 2.0.94 alone does not identify this manuscript revision.
+The release number 2.0.95 alone does not identify this manuscript revision.
 The **book-companion** CI artifact contains the rendered PDF, generated
 evidence, exact committed source archive, dependency lock and environment
 record. The PR's commit identifies the companion source; the manifest stores
 its full 40-character Git SHA and whether the checkout was dirty.
 A dirty local run is not silently described as a released result.
-The release field is ``py3plex_version: 2.0.94``; it does not replace the
+The release field is ``py3plex_version: 2.0.95``; it does not replace the
 full source-commit field.
 
 What Is Generated

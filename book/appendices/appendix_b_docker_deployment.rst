@@ -1,7 +1,7 @@
 Container Identity and Build Inputs
 ===================================
 
-A tag named ``py3plex:2.0.94`` does not choose source version 2.0.94 and does
+A tag named ``py3plex:2.0.95`` does not choose source version 2.0.95 and does
 not freeze dependencies. Building whatever is in the current directory
 under that tag is not an immutable reproduction path.
 
@@ -18,10 +18,10 @@ ID, not just its human-readable tag:
 
 .. code-block:: bash
 
-   docker build --iidfile image-id.txt -t py3plex:2.0.94 .
-   docker image inspect py3plex:2.0.94 \
+   docker build --iidfile image-id.txt -t py3plex:2.0.95 .
+   docker image inspect py3plex:2.0.95 \
        --format '{{.Id}} {{json .RepoDigests}}'
-   docker save -o companion-image.tar py3plex:2.0.94
+   docker save -o companion-image.tar py3plex:2.0.95
    sha256sum companion-image.tar
 
 These are identity-recording instructions, not the tested book build.

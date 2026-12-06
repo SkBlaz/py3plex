@@ -2,7 +2,7 @@ Bibliography
 ============
 
 Recommended citation: Skrlj, B. (2026). *Practical Multilayer Network
-Analysis with Py3plex*, Version 2.0.94.
+Analysis with Py3plex*, Version 2.0.95.
 https://github.com/SkBlaz/py3plex
 For this revision, append the full source commit from the companion manifest.
 
