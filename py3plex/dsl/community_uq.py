@@ -57,7 +57,8 @@ def execute_community_with_uq(
     sparse_topk: int = 50,
     sparse_threshold: float = 0.7,
     progress: bool = False,
-    **algorithm_params
+    top_k: int | None = None,
+    **algorithm_params,
 ) -> Tuple[Dict[Any, int], PartitionUQ]:
     """Execute community detection with uncertainty quantification.
     
@@ -130,25 +131,29 @@ def execute_community_with_uq(
             f"Starting community UQ: method={method}, uq_method={uq_method}, "
             f"n_samples={n_samples}"
         )
-    
+
     # Validate parameters
     if uq_method == "perturbation" and noise_model is None:
         raise AlgorithmError(
             "noise_model required for perturbation UQ",
             suggestions=["Provide EdgeDrop, WeightNoise, or LayerDrop"]
         )
-    
+
     # Get community detection function
     community_func = _get_community_function(method)
-    
+
     # Generate node ordering (canonical)
     node_ids = list(network.get_nodes())
     n_nodes = len(node_ids)
-    
+
     # Create node ID to index mapping for later use
     {nid: i for i, nid in enumerate(node_ids)}
-    
+
     # Define base callable for UQ spine
+    top_counts = {}
+    community_sizes = []
+    replicate_count = 0
+
     def base_callable(net, rng):
         """Run community detection once with given RNG.
         
@@ -156,19 +161,30 @@ def execute_community_with_uq(
         - Be deterministic given RNG
         - Return PartitionOutput
         """
+        nonlocal replicate_count
+        replicate_count += 1
         # Generate seed from RNG for community algorithm
         algo_seed = int(rng.integers(0, 2**31)) if rng is not None else None
-        
+
         # Run community detection
-        partition_dict = community_func(
-            net,
-            seed=algo_seed,
-            **algorithm_params
+        partition_dict = (
+            community_func(net, seed=algo_seed, **algorithm_params)
+            if net.core_network.number_of_edges()
+            else {node: i for i, node in enumerate(net.core_network)}
         )
-        
+        if top_k is not None:
+            from collections import Counter
+            from .analysis import top_community_nodes
+
+            community_sizes.append(list(Counter(partition_dict.values()).values()))
+            for node in top_community_nodes(partition_dict, top_k):
+                top_counts[node] = top_counts.get(node, 0) + 1
+        if progress:
+            logger.info("Community replicate %s/%s", replicate_count, n_samples)
+
         # Convert to PartitionOutput
         return PartitionOutput(labels=partition_dict)
-    
+
     # Set up noise model
     if uq_method == "seed":
         noise_model_actual = NoNoise()
@@ -190,15 +206,15 @@ def execute_community_with_uq(
             f"Unknown UQ method: {uq_method}",
             valid_algorithms=["seed", "perturbation", "bootstrap"]
         )
-    
+
     # Create reducers
     marginal_reducer = NodeMarginalReducer(n_nodes=n_nodes, node_ids=node_ids)
-    
+
     # For two-pass approach with StabilityReducer:
     # 1. First pass: compute marginals and consensus
     # 2. Second pass: compute stability against consensus
     # For now, use marginal_reducer only (matches from_samples behavior)
-    
+
     # Create UQ plan
     plan = UQPlan(
         base_callable=base_callable,
@@ -210,16 +226,16 @@ def execute_community_with_uq(
         storage_mode=store,
         backend="python"
     )
-    
+
     if progress:
         logger.info(f"Running UQ spine with {n_samples} samples...")
-    
+
     # Execute UQ
     uq_result = run_uq(plan, network)
-    
+
     if progress:
         logger.info("Creating PartitionUQ from results...")
-    
+
     # Create PartitionUQ from UQ result
     partition_uq = PartitionUQ.from_uq_result(
         uq_result=uq_result,
@@ -233,19 +249,24 @@ def execute_community_with_uq(
             "algorithm_params": algorithm_params,
         }
     )
-    
+
     # Convert consensus partition back to dict format
     consensus_dict = {}
     for i, node_id in enumerate(node_ids):
         label = int(partition_uq.consensus_partition[i])
         consensus_dict[node_id] = label
-    
+
     if progress:
         logger.info(
             f"UQ complete: {partition_uq.n_communities} communities, "
             f"VI={partition_uq.vi_mean:.3f}±{partition_uq.vi_std:.3f}"
         )
-    
+
+    if top_k is not None:
+        partition_uq.meta["top_community_probability"] = {
+            node: top_counts.get(node, 0) / n_samples for node in node_ids
+        }
+        partition_uq.meta["community_sizes"] = community_sizes
     return consensus_dict, partition_uq
 
 

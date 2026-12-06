@@ -876,6 +876,10 @@ def execute_ast(
         # Return ContractResult in soft mode (or if passed)
         return contract_result
 
+    if isinstance(result, QueryResult):
+        from .serializer import serialize_query
+
+        result.meta["query_ast"] = serialize_query(query)
     return result
 
 
@@ -1137,6 +1141,19 @@ def _bind_parameters(query: Query, params: Dict[str, Any]) -> Query:
 
     # Note: WHERE conditions are resolved dynamically during evaluation
     # This allows for more flexible parameter handling
+    if bound_query.select:
+
+        def resolve_nested(value):
+            if isinstance(value, dict):
+                return {key: resolve_nested(val) for key, val in value.items()}
+            if isinstance(value, list):
+                return [resolve_nested(val) for val in value]
+            if isinstance(value, tuple):
+                return tuple(resolve_nested(val) for val in value)
+            return _resolve_param(value, params)
+
+        for item in bound_query.select.compute:
+            item.operator_params = resolve_nested(item.operator_params)
     return bound_query
 
 
@@ -1591,12 +1608,25 @@ def _get_measure_function(compute_item: ComputeItem, target: str = "nodes") -> T
         DslExecutionError: If approximation is requested but not available
     """
     approx_spec = compute_item.approx
-    
+
     # If no approximation requested, return exact measure
     if approx_spec is None or not approx_spec.enabled:
         measure_fn = measure_registry.get(compute_item.name, target=target)
+        if compute_item.operator_params:
+            import inspect
+            from functools import partial
+
+            try:
+                inspect.signature(measure_fn).bind(
+                    None, None, **compute_item.operator_params
+                )
+            except TypeError as exc:
+                raise DslExecutionError(
+                    f"Invalid parameters for {compute_item.name!r}: {exc}"
+                ) from exc
+            measure_fn = partial(measure_fn, **compute_item.operator_params)
         return measure_fn, None, False
-    
+
     # Approximation requested - check if available
     method = approx_spec.method
     if not measure_registry.has_approx(compute_item.name, method):
@@ -1604,9 +1634,9 @@ def _get_measure_function(compute_item: ComputeItem, target: str = "nodes") -> T
             f"Approximate method '{method}' not available for measure '{compute_item.name}'. "
             f"Available approximation methods: {_list_approx_methods(compute_item.name)}"
         )
-    
+
     approx_fn = measure_registry.get_approx(compute_item.name, method)
-    
+
     approx_fn = partial(
         approx_fn, **{**approx_spec.params, "diagnostics": approx_spec.diagnostics}
     )
@@ -1619,7 +1649,7 @@ def _get_measure_function(compute_item: ComputeItem, target: str = "nodes") -> T
         "parameters": dict(approx_spec.params),
         "diagnostics_enabled": approx_spec.diagnostics,
     }
-    
+
     return approx_fn, approx_metadata, True
 
 
@@ -2443,6 +2473,15 @@ def _execute_select(
 
     # Check if community detection with UQ is requested
     if hasattr(select, "community_config") and select.community_config:
+        if select.community_config.get("scope") == "per_layer" or (
+            select.community_config.get("scope") is None
+            and select.group_by == ["layer"]
+        ):
+            from .analysis import execute_layer_communities
+
+            return execute_layer_communities(
+                network, select, params, progress, provenance_builder, provenance_record
+            )
         # Check if UQ is also requested
         if hasattr(select, "uq_config") and select.uq_config and select.uq_config.method:
             return _execute_nodes_with_community_uq(
@@ -2624,7 +2663,12 @@ def _execute_select(
     if select.post_filters:
         if progress:
             logger.info("Step 3.3.5: Applying post-filters")
-        items = _apply_post_filters(items, select.post_filters, network, G)
+        pre_filters = [
+            spec
+            for spec in select.post_filters
+            if spec.get("type") not in ("computed", "expression")
+        ]
+        items = _apply_post_filters(items, pre_filters, network, G)
         if progress:
             logger.info(f"Filtered to {len(items)} {select.target.value}")
 
@@ -2638,6 +2682,7 @@ def _execute_select(
         and select.order_by
         and not select.group_by  # Only works for non-grouped queries
         and select.compute
+        and not select.post_filters
     ):  # Only beneficial when we have compute operations
 
         # Check if all ORDER BY keys are available without computing
@@ -2715,7 +2760,7 @@ def _execute_select(
                 graph=network,
                 current_layers=active_layers,
                 current_nodes=items,
-                params={},
+                params=params or {},
             )
 
             for i, compute_item in enumerate(select.compute):
@@ -2729,7 +2774,7 @@ def _execute_select(
                     operator = get_operator(compute_item.name)
                     if operator is not None:
                         # Call custom operator with context
-                        result = operator.func(context)
+                        result = operator.func(context, **compute_item.operator_params)
                         result_name = compute_item.result_name
 
                         # Convert result to dict if it's not already
@@ -2817,10 +2862,14 @@ def _execute_select(
                 except (UQResolutionError, UQSchemaValidationError):
                     # UQ errors should propagate (fail-fast)
                     raise
-                except UnknownMeasureError:
+                except (UnknownMeasureError, DslExecutionError):
                     # Re-raise unknown measure errors (they have helpful suggestions)
                     raise
                 except Exception as e:
+                    if compute_item.operator_params:
+                        raise DslExecutionError(
+                            f"Error computing {compute_item.name!r} with parameters: {e}"
+                        ) from e
                     # Log specific error and continue with other measures
                     logging.getLogger(__name__).warning(
                         f"Error computing measure '{compute_item.name}': {e}"
@@ -2836,7 +2885,9 @@ def _execute_select(
                     )
                 try:
                     # Check if this is an edge-specific measure
-                    measure_fn = measure_registry.get(compute_item.name, target="edges")
+                    measure_fn, _, _ = _get_measure_function(
+                        compute_item, target="edges"
+                    )
                     result_name = compute_item.result_name
 
                     # Compute the measure on edges (always deterministic for now)
@@ -2862,6 +2913,10 @@ def _execute_select(
                     attributes[compute_item.result_name] = {}
 
     _record_timing("compute", (time.monotonic() - stage_start) * 1000)
+    if select.post_filters:
+        from .analysis import filter_computed
+
+        items = filter_computed(items, attributes, select, network, G, params)
     stage_start = time.monotonic()
     # Step 4.5: Apply grouping, per-group operations, and coverage filtering
     grouping_metadata = None
@@ -2889,6 +2944,11 @@ def _execute_select(
             for order_item in select.order_by:
                 # Skip validation for attributes that will be created by summarize
                 if select.summarize_aggs and order_item.key in select.summarize_aggs:
+                    continue
+
+                if (select.aggregate_specs or select.summarize_aggs) and (
+                    select.mutate_specs and order_item.key in select.mutate_specs
+                ):
                     continue
 
                 # Skip validation for attributes that will be created by rename
@@ -3760,6 +3820,9 @@ def _execute_community_bridge(
         temp_select.order_by = select.order_by
         temp_select.limit = select.limit
         temp_select.group_by = select.group_by
+        temp_select.post_filters = select.post_filters
+        temp_select.layer_expr = select.layer_expr
+        temp_select.layer_set = select.layer_set
 
         # Store the items for filtering
         temp_select._prefiltered_items = items
@@ -3830,8 +3893,29 @@ def _execute_select_with_items(
             for compute_item in select.compute:
                 result_name = compute_item.alias or compute_item.name
 
+                operator = get_operator(compute_item.name)
+                if operator is not None:
+                    active = _resolve_active_layers(select, network)
+                    context = DSLExecutionContext(
+                        graph=network,
+                        current_nodes=items,
+                        current_layers=list(active) if active is not None else None,
+                        params=params or {},
+                    )
+                    try:
+                        values = operator.func(context, **compute_item.operator_params)
+                    except Exception as exc:
+                        raise DslExecutionError(
+                            f"Error computing {compute_item.name!r}: {exc}"
+                        ) from exc
+                    attributes[result_name] = (
+                        values
+                        if isinstance(values, dict)
+                        else dict.fromkeys(items, values)
+                    )
+                    continue
                 # Look up measure in registry
-                measure_fn = measure_registry.get(compute_item.name)
+                measure_fn, _, _ = _get_measure_function(compute_item)
                 if measure_fn:
                     try:
                         metric_name = CENTRALITY_ALIASES.get(
@@ -3855,6 +3939,10 @@ def _execute_select_with_items(
                         logger.warning(f"Unknown measure: {compute_item.name}")
                     attributes[result_name] = {item: None for item in items}
 
+    if select.post_filters:
+        from .analysis import filter_computed
+
+        items = filter_computed(items, attributes, select, network, G, params)
     # Apply ordering
     if select.order_by:
         items = _apply_ordering(items, select.order_by, attributes)
@@ -4610,6 +4698,8 @@ def _get_attribute_value(item: Any, attribute: str, network: Any, G: nx.Graph) -
         - 'dst_degree' / 'target_degree': returns target node's degree
         - other: looks up edge attributes
     """
+    if isinstance(item, dict):
+        return item.get(attribute)
     # Check if this is an edge (tuple with 2 node tuples as first elements)
     if isinstance(item, tuple) and len(item) >= 2:
         first_elem = item[0]
@@ -5155,6 +5245,11 @@ def _apply_grouping_and_coverage(
             if select.summarize_aggs and order_item.key in select.summarize_aggs:
                 continue
 
+            if (select.aggregate_specs or select.summarize_aggs) and (
+                select.mutate_specs and order_item.key in select.mutate_specs
+            ):
+                continue
+
             # Skip validation for attributes that will be created by rename
             if select.rename_map and order_item.key in select.rename_map:
                 continue
@@ -5178,7 +5273,7 @@ def _apply_grouping_and_coverage(
         if group_key not in groups:
             groups[group_key] = []
         groups[group_key].append(item)
-    
+
     if progress:
         logger.info(f"  Created {len(groups)} groups")
 
@@ -5194,14 +5289,14 @@ def _apply_grouping_and_coverage(
         k = select.limit_per_group
         if progress:
             logger.info(f"  Applying per-group top-k (k={k}) with streaming algorithm")
-        
+
         # Build key function and tie-breaker for streaming top-k
         if select.order_by:
             # Use the ordering specification for top-k
             order_item = select.order_by[0]  # Use first order item as primary key
             key_attr = order_item.key
             desc = order_item.desc
-            
+
             # Parse key for selector syntax (metric__selector)
             if "__" in key_attr:
                 parts = key_attr.split("__", 1)
@@ -5210,13 +5305,13 @@ def _apply_grouping_and_coverage(
             else:
                 metric_name = key_attr
                 selector = None
-            
+
             def key_fn(item):
                 """Extract comparison value from item."""
                 item_key = _get_item_key(item)
                 if metric_name in attributes:
                     value = attributes[metric_name].get(item_key, 0)
-                    
+
                     # Resolve selector if present
                     if selector:
                         value = _resolve_selector(value, selector)
@@ -5234,9 +5329,9 @@ def _apply_grouping_and_coverage(
                         value = item[2].get(metric_name, 0)
                     else:
                         value = 0
-                
+
                 return float(value) if isinstance(value, (int, float)) else 0.0
-            
+
             def tie_breaker_fn(item):
                 """Generate deterministic tie-breaker key."""
                 # For nodes: use (node_id, layer)
@@ -5252,7 +5347,7 @@ def _apply_grouping_and_coverage(
                         if isinstance(src, tuple) and isinstance(tgt, tuple):
                             return (str(src[0]), str(src[1]), str(tgt[0]), str(tgt[1]))
                 return str(item)
-            
+
             # Apply streaming top-k per group
             for group_key in groups:
                 groups[group_key] = _top_k_stream(
@@ -5276,7 +5371,7 @@ def _apply_grouping_and_coverage(
             elif select.coverage_p is not None:
                 mode_desc += f" p={select.coverage_p}"
             logger.info(f"  Applying coverage filter (mode={mode_desc}) with bitmask")
-        
+
         # Use bitmask-based coverage filtering
         num_groups = len(groups)
         allowed_ids = _coverage_bitmask(groups, select, network, G, num_groups)
@@ -5289,7 +5384,7 @@ def _apply_grouping_and_coverage(
                 if identity in allowed_ids:
                     filtered_group.append(item)
             groups[group_key] = filtered_group
-        
+
         if progress:
             logger.info(f"  Coverage filter kept {len(allowed_ids)} unique items across groups")
 
@@ -5297,7 +5392,7 @@ def _apply_grouping_and_coverage(
     new_items = []
     for key in sorted(groups.keys(), key=lambda x: str(x)):
         new_items.extend(groups[key])
-    
+
     if progress:
         logger.info(f"  Flattened to {len(new_items)} items after grouping operations")
 
@@ -5353,7 +5448,9 @@ def _get_group_key(item: Any, select: SelectStmt, network: Any, G: nx.Graph) -> 
     """
     keys = []
     for field in select.group_by:
-        if field == "layer":
+        if field in ("id", "node") and select.target == Target.NODES:
+            keys.append(item[0] if isinstance(item, tuple) else item)
+        elif field == "layer":
             # Special handling for layer field
             if isinstance(item, tuple) and len(item) >= 2:
                 # Node: (node_id, layer)
@@ -5929,7 +6026,7 @@ def _apply_post_processing(
         Tuple of (processed_items, processed_attributes)
     """
     logger = logging.getLogger(__name__)
-    
+
     # 0. Apply aggregate (more flexible aggregation with lambda support)
     if select.aggregate_specs:
         if progress:
@@ -5984,6 +6081,8 @@ def _apply_post_processing(
             logger.info(f"    Dropping {len(select.drop_cols)} column(s)")
         attributes = _apply_drop(attributes, select.drop_cols)
 
+    if (select.aggregate_specs or select.summarize_aggs) and select.order_by:
+        items = _apply_ordering(items, select.order_by, attributes)
     return items, attributes
 
 
@@ -6896,9 +6995,37 @@ def _execute_nodes_with_community(
         func_kwargs['k'] = config.get("k")
 
     # Add any other config items not already handled
-    func_kwargs.update({k: v for k, v in config.items() if k not in ['method', 'partition_name', 'random_state', 'gamma', 'omega', 'n_iterations', 'k']})
+    func_kwargs.update(
+        {
+            k: v
+            for k, v in config.items()
+            if k
+            not in [
+                "method",
+                "partition_name",
+                "random_state",
+                "gamma",
+                "omega",
+                "n_iterations",
+                "k",
+                "scope",
+            ]
+        }
+    )
 
-    partition_dict = community_func(network, **func_kwargs)
+    active = _resolve_active_layers(select, network)
+    scoped_network = network
+    if active is not None:
+        from .analysis import _scoped_network
+
+        scoped_network = _scoped_network(
+            network, _apply_layer_scope(network.core_network, active)
+        )
+    partition_dict = (
+        community_func(scoped_network, **func_kwargs)
+        if scoped_network.core_network.number_of_edges()
+        else {node: i for i, node in enumerate(scoped_network.core_network)}
+    )
 
     # Attach partition to network
     network.assign_partition(partition_dict, name=partition_name)
@@ -6956,33 +7083,41 @@ def _execute_nodes_with_community_uq(
     """
     import time
     logger = logging.getLogger(__name__)
-    
+
     # Extract configs
     comm_config = select.community_config
     uq_config = select.uq_config
-    
+
     method = comm_config.get("method", "leiden")
     partition_name = comm_config.get("partition_name", "default")
     uq_method = uq_config.method or "seed"
     n_samples = uq_config.n_samples or 50
     seed = uq_config.seed if uq_config.seed is not None else 42
-    
+
     if progress:
         logger.info(
             f"Running {method} community detection with UQ "
             f"(method={uq_method}, n_samples={n_samples})"
         )
-    
+
     # Extract noise model from uq_config.kwargs if present
     noise_model = uq_config.kwargs.get("noise_model") if uq_config.kwargs else None
-    
+
     # Run community detection with UQ
     from .community_uq import execute_community_with_uq
-    
+
     stage_start = time.monotonic()
-    
+
+    active = _resolve_active_layers(select, network)
+    scoped_network = network
+    if active is not None:
+        from .analysis import _scoped_network
+
+        scoped_network = _scoped_network(
+            network, _apply_layer_scope(network.core_network, active)
+        )
     consensus_partition, partition_uq = execute_community_with_uq(
-        network=network,
+        network=scoped_network,
         method=method,
         uq_method=uq_method,
         n_samples=n_samples,
@@ -6994,30 +7129,30 @@ def _execute_nodes_with_community_uq(
         omega=comm_config.get("omega", 1.0),
         n_iterations=comm_config.get("n_iterations", 2),
     )
-    
+
     uq_duration_ms = (time.monotonic() - stage_start) * 1000
-    
+
     if progress:
         logger.info(
             f"UQ complete in {uq_duration_ms:.0f}ms: "
             f"{partition_uq.n_communities} communities, "
             f"VI={partition_uq.vi_mean:.3f}±{partition_uq.vi_std:.3f}"
         )
-    
+
     # Attach consensus partition to network
     network.assign_partition(consensus_partition, name=partition_name)
-    
+
     # Execute normal node query to get base results
     # Clear configs to avoid recursion
     select.community_config = None
     select.uq_config = None
-    
+
     result = _execute_select(
         network, select, params, progress,
         provenance_builder=provenance_builder,
         provenance_record=provenance_record
     )
-    
+
     # Add community UQ columns to result
     # Map node IDs to UQ data
     node_to_uq = {}
@@ -7027,7 +7162,7 @@ def _execute_nodes_with_community_uq(
             "community_entropy": float(partition_uq.membership_entropy[i]),
             "community_confidence": float(partition_uq.p_max_membership[i]),
         }
-    
+
     # Add UQ columns to attributes
     result.attributes["community_id"] = {
         item: node_to_uq.get(item, {}).get("community_id", -1)
@@ -7041,10 +7176,10 @@ def _execute_nodes_with_community_uq(
         item: node_to_uq.get(item, {}).get("community_confidence", 1.0)
         for item in result.items
     }
-    
+
     # Add UQ metadata
     boundary_nodes = partition_uq.boundary_nodes(threshold=0.5, metric="confidence")
-    
+
     result.meta["uq"] = {
         "type": "partition",
         "n_samples": n_samples,
@@ -7054,10 +7189,10 @@ def _execute_nodes_with_community_uq(
         "boundary_nodes": boundary_nodes[:100],  # Limit to first 100
         "duration_ms": uq_duration_ms,
     }
-    
+
     # Store full PartitionUQ object
     result.meta["partition_uq"] = partition_uq
-    
+
     # Add provenance
     if provenance_record is not None:
         provenance_record.metadata["randomness"] = {
@@ -7070,7 +7205,7 @@ def _execute_nodes_with_community_uq(
             "type": "partition",
             "storage_mode": partition_uq.store_mode,
         }
-    
+
     return result
 
 

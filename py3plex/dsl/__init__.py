@@ -703,3 +703,8 @@ def describe_operator(name: str) -> Optional[Dict[str, Any]]:
         "category": op.category,
         "function": op.func.__name__,
     }
+
+
+from .analysis import register_analysis_operators
+
+register_analysis_operators()

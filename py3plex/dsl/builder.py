@@ -751,7 +751,8 @@ class QueryBuilder:
                 - closeness_centrality -> "landmarks"
                 - pagerank -> "power_iteration"
             approx_diagnostics: Whether to compute per-node diagnostic info (e.g., stderr)
-            **kwargs: Additional approximation parameters (e.g., n_samples, n_landmarks, tol, max_iter, seed)
+            **kwargs: Approximation parameters when approx=True; otherwise
+                keyword arguments forwarded to registered custom operators.
 
         Returns:
             Self for chaining
@@ -811,6 +812,13 @@ class QueryBuilder:
         else:
             uncertainty_flag = bool(uncertainty)
 
+        if (
+            uncertainty_flag
+            and not approx
+            and random_state is None
+            and "seed" in kwargs
+        ):
+            random_state = kwargs["seed"]
         # Get defaults from query-level uq_config, Q.uncertainty, or context
         # Priority: explicit params > query uq_config > Q.uncertainty > global context
         if uncertainty_flag:
@@ -890,17 +898,17 @@ class QueryBuilder:
             approx_params = {}
             if approx_n_samples is not None:
                 approx_params["n_samples"] = approx_n_samples
-            
+
             # Collect known approximation parameters
             for param_name in ["n_samples", "n_landmarks", "tol", "max_iter", "alpha", 
                                "seed", "normalized", "weight", "personalization", "sample_fraction"]:
                 if param_name in kwargs:
                     approx_params[param_name] = kwargs[param_name]
-            
+
             # Determine approximation method for each measure
             # We'll validate and create ApproximationSpec per measure in the loop below
             pass
-        
+
         items: List[ComputeItem] = []
 
         if aliases:
@@ -916,7 +924,7 @@ class QueryBuilder:
                         params=dict(approx_params),  # Copy to avoid mutation
                         diagnostics=approx_diagnostics
                     )
-                
+
                 items.append(
                     ComputeItem(
                         name=name,
@@ -947,7 +955,7 @@ class QueryBuilder:
                     params=dict(approx_params),
                     diagnostics=approx_diagnostics
                 )
-            
+
             items.append(
                 ComputeItem(
                     name=measures[0],
@@ -979,7 +987,7 @@ class QueryBuilder:
                         params=dict(approx_params),
                         diagnostics=approx_diagnostics
                     )
-                
+
                 items.append(
                     ComputeItem(
                         name=m,
@@ -998,7 +1006,57 @@ class QueryBuilder:
                     )
                 )
 
+        for item in items:
+            item.operator_params = (
+                copy.deepcopy(
+                    {
+                        key: value
+                        for key, value in kwargs.items()
+                        if not (uncertainty_flag and key == "seed")
+                    }
+                )
+                if not approx
+                else {}
+            )
         self._select.compute.extend(items)
+        return self
+
+    def having(self, **conditions: Any) -> "QueryBuilder":
+        """Filter computed columns before grouping, ranking, and limiting.
+
+        Args:
+            **conditions: Comparison lookups, e.g. score__gte=0.5.
+                Uncertainty columns compare their mean. Missing values fail.
+
+        Returns:
+            Self for chaining. Unlike where(), this never filters topology
+            before metric computation.
+        """
+        if self._select.post_filters is None:
+            self._select.post_filters = []
+        self._select.post_filters.append(
+            {"type": "computed", "conditions": build_condition_from_kwargs(conditions)}
+        )
+        return self
+
+    def across_layers(self, **aggregations: str) -> "QueryBuilder":
+        """Summarize computed replica metrics by physical node identity.
+
+        Args:
+            **aggregations: Named aggregate expressions, e.g.
+                median_score="median(score)". Only observed replicas contribute.
+
+        Returns:
+            Self for chaining; results contain one row per physical node.
+        """
+        from .errors import DslExecutionError
+
+        if self._select.target != Target.NODES:
+            raise DslExecutionError("across_layers() requires a node query.")
+        if not aggregations:
+            raise DslExecutionError("across_layers() requires named aggregations.")
+        self._select.group_by = ["id"]
+        self._select.summarize_aggs = dict(aggregations)
         return self
 
     def validate(self) -> Dict[str, Any]:
@@ -1247,12 +1305,12 @@ class QueryBuilder:
             if not hasattr(self._select, '_resolution_config'):
                 self._select._resolution_config = {}
             self._select._resolution_config['identity'] = identity
-            
+
         if conflicts is not None:
             if not hasattr(self._select, '_resolution_config'):
                 self._select._resolution_config = {}
             self._select._resolution_config['conflicts'] = conflicts
-            
+
         return self
 
     def uq(
@@ -1387,24 +1445,25 @@ class QueryBuilder:
         n_iterations: int = 2,
         random_state: Optional[int] = None,
         partition_name: str = "default",
+        scope: Optional[str] = None,
         **kwargs,
     ) -> "QueryBuilder":
         """Run community detection and attach partition to network.
-        
+
         This operator runs community detection on the network and attaches the
         resulting partition so it can be queried or used in subsequent operations.
-        
+
         Supported algorithms:
             - "leiden": Multilayer Leiden algorithm (production-ready with UQ)
             - "louvain": Multilayer Louvain algorithm
             - "infomap": Infomap (if available)
             - "label_propagation_supra": Supra-graph label propagation (hard labels)
             - "label_propagation_consensus": Multiplex consensus label propagation (hard labels)
-            
+
         For Leiden specifically, use in combination with .uq() for uncertainty
         quantification. Label propagation algorithms support deterministic execution
         with random_state for reproducibility.
-        
+
         Args:
             method: Community detection algorithm (default: "leiden")
             gamma: Resolution parameter(s). Higher -> more communities. (default: 1.0)
@@ -1417,14 +1476,17 @@ class QueryBuilder:
                          For label_propagation_consensus: maps to max_iter (default: 25)
             random_state: Random seed for reproducibility. If None, uses 0. (default: None)
             partition_name: Name to assign to this partition (default: "default")
+            scope: "global" or "per_layer". If omitted, per_layer() grouping
+                selects independent layer partitions; otherwise use global scope.
+                Per-layer partitions do not modify the source network.
             **kwargs: Additional algorithm-specific parameters:
                      - projection: "none" or "majority" (label_propagation_supra only)
                      - inner_max_iter: int (label_propagation_consensus only, default: 50)
                      - max_iter: int (override default iterations for label propagation)
-            
+
         Returns:
             Self for chaining
-            
+
         Examples:
             >>> # Basic Leiden community detection
             >>> result = (
@@ -1436,7 +1498,7 @@ class QueryBuilder:
             >>> # Supra-graph label propagation with layer coupling
             >>> result = (
             ...     Q.nodes()
-            ...      .community(method="label_propagation_supra", omega=0.7, 
+            ...      .community(method="label_propagation_supra", omega=0.7,
             ...                projection="none", random_state=42)
             ...      .execute(network)
             ... )
@@ -1444,7 +1506,7 @@ class QueryBuilder:
             >>> # Consensus label propagation (node-level)
             >>> result = (
             ...     Q.nodes()
-            ...      .community(method="label_propagation_consensus", 
+            ...      .community(method="label_propagation_consensus",
             ...                max_iter=25, inner_max_iter=50, random_state=42)
             ...      .execute(network)
             ... )
@@ -1466,7 +1528,7 @@ class QueryBuilder:
             ...      .execute(network)
             ... )
             >>> communities = Q.communities(partition="my_leiden").execute(network)
-            
+
         Notes:
             - Results are attached to the network under partition_name
             - Combining with .uq() enables probabilistic community detection
@@ -1474,20 +1536,28 @@ class QueryBuilder:
             - For large networks, consider tuning omega and gamma for performance
             - Label propagation algorithms use hard labels with random tie-breaking
         """
+        from .errors import DslExecutionError
+
+        if scope not in (None, "global", "per_layer"):
+            raise DslExecutionError("Community scope must be 'global' or 'per_layer'.")
+        scope = scope or (
+            "per_layer" if self._select.group_by == ["layer"] else "global"
+        )
         # Store community detection config in select statement
         if not hasattr(self._select, 'community_config'):
             self._select.community_config = {}
-        
+
         self._select.community_config = {
-            'method': method,
-            'gamma': gamma,
-            'omega': omega,
-            'n_iterations': n_iterations,
-            'random_state': random_state if random_state is not None else 0,
-            'partition_name': partition_name,
-            **kwargs
+            "method": method,
+            "gamma": gamma,
+            "omega": omega,
+            "n_iterations": n_iterations,
+            "random_state": random_state if random_state is not None else 0,
+            "partition_name": partition_name,
+            "scope": scope,
+            **kwargs,
         }
-        
+
         return self
 
     def sensitivity(
@@ -1660,7 +1730,7 @@ class QueryBuilder:
             times will replace the previous contract.
         """
         from .ast import ContractSpec
-        
+
         self._select.contract_spec = ContractSpec(contract=contract)
         return self
 
@@ -1715,7 +1785,7 @@ class QueryBuilder:
             - Computation: Can chain .compute() after community_auto()
         """
         from .ast import AutoCommunityConfig
-        
+
         # Create auto community config
         config = AutoCommunityConfig(
             enabled=True,
@@ -1724,11 +1794,11 @@ class QueryBuilder:
             fast=fast,
             params=kwargs,
         )
-        
+
         self._select.auto_community_config = config
-        
+
         return self
-    
+
     def explain(
         self,
         neighbors_top: Optional[int] = None,
@@ -2438,15 +2508,14 @@ class QueryBuilder:
         self._select.zscore_attrs.extend(attrs)
         return self
 
-    
-# ═══════════════════════════════════════════════════════════════════════
-    # Additional dplyr-style methods (merged from graph_ops.py)
-    # ═══════════════════════════════════════════════════════════════════════
-    
     # ═══════════════════════════════════════════════════════════════════════
     # Additional dplyr-style methods (merged from graph_ops.py)
     # ═══════════════════════════════════════════════════════════════════════
-    
+
+    # ═══════════════════════════════════════════════════════════════════════
+    # Additional dplyr-style methods (merged from graph_ops.py)
+    # ═══════════════════════════════════════════════════════════════════════
+
     def filter(self, *args, **kwargs) -> "QueryBuilder":
         """Filter results using a predicate (dplyr-style alias for where).
         
@@ -2467,7 +2536,7 @@ class QueryBuilder:
             >>> Q.nodes().filter(F.degree > 5, layer="social")
         """
         return self.where(*args, **kwargs)
-    
+
     def filter_expr(self, expr: str) -> "QueryBuilder":
         """Filter results using a string expression.
         
@@ -2492,13 +2561,13 @@ class QueryBuilder:
         """
         if self._select.post_filters is None:
             self._select.post_filters = []
-        
+
         self._select.post_filters.append({
             "type": "expression",
             "expr": expr,
         })
         return self
-    
+
     def head(self, n: int = 5) -> "QueryBuilder":
         """Keep only the first n results (dplyr-style).
         
@@ -2515,7 +2584,7 @@ class QueryBuilder:
             >>> Q.nodes().arrange("-degree").head(5)
         """
         return self.limit(n)
-    
+
     def tail(self, n: int = 5) -> "QueryBuilder":
         """Keep only the last n results.
         
@@ -2533,13 +2602,13 @@ class QueryBuilder:
         """
         if self._select.post_filters is None:
             self._select.post_filters = []
-        
+
         self._select.post_filters.append({
             "type": "tail",
             "n": n,
         })
         return self
-    
+
     def take(self, n: int = 5) -> "QueryBuilder":
         """Keep only the first n results (alias for head).
         
@@ -2555,7 +2624,7 @@ class QueryBuilder:
             >>> Q.nodes().take(10)
         """
         return self.head(n)
-    
+
     def sample(self, n: int = 5, seed: Optional[int] = None) -> "QueryBuilder":
         """Randomly sample n results.
         
@@ -2575,14 +2644,14 @@ class QueryBuilder:
         """
         if self._select.post_filters is None:
             self._select.post_filters = []
-        
+
         self._select.post_filters.append({
             "type": "sample",
             "n": n,
             "seed": seed,
         })
         return self
-    
+
     def slice(self, start: int, end: Optional[int] = None) -> "QueryBuilder":
         """Slice results from start to end index.
         
@@ -2601,14 +2670,14 @@ class QueryBuilder:
         """
         if self._select.post_filters is None:
             self._select.post_filters = []
-        
+
         self._select.post_filters.append({
             "type": "slice",
             "start": start,
             "end": end,
         })
         return self
-    
+
     def first(self) -> "QueryBuilder":
         """Return only the first result.
         
@@ -2623,7 +2692,7 @@ class QueryBuilder:
             >>> df = result.to_pandas()  # Will have at most 1 row
         """
         return self.limit(1)
-    
+
     def last(self) -> "QueryBuilder":
         """Return only the last result.
         
@@ -2637,12 +2706,12 @@ class QueryBuilder:
         """
         if self._select.post_filters is None:
             self._select.post_filters = []
-        
+
         self._select.post_filters.append({
             "type": "last",
         })
         return self
-    
+
     def collect(self) -> "QueryBuilder":
         """Explicitly collect results (no-op for builder).
         
@@ -2659,7 +2728,7 @@ class QueryBuilder:
         """
         # No-op in builder - execute() handles collection
         return self
-    
+
     def pluck(self, field: str) -> "QueryBuilder":
         """Extract values for a single field/column.
         
@@ -2677,7 +2746,7 @@ class QueryBuilder:
             >>> df = result.to_pandas()  # Will have only 'degree' column (plus id/layer)
         """
         return self.select(field)
-    
+
 
     def at(self, t: float) -> "QueryBuilder":
         """Add temporal snapshot constraint (AT clause).
@@ -3629,11 +3698,11 @@ class QueryBuilder:
         has_explain = self._select.explain_spec is not None
         is_coverage_filtered = (hasattr(self._select, 'coverage_mode') and 
                                self._select.coverage_mode is not None)
-        
+
         print("\n" + "="*60)
         print("[HINT] Query Builder Hints")
         print("="*60)
-        
+
         # Show current state
         print("\n[STATE] Current query state:")
         state_items = []
@@ -3655,58 +3724,58 @@ class QueryBuilder:
             state_items.append(f" Limited to {self._select.limit} results")
         if has_explain:
             state_items.append(" Explanations enabled")
-        
+
         if state_items:
             for item in state_items:
                 print(f"  {item}")
         else:
             print("  (empty query - start building!)")
-        
+
         # Suggest next steps based on state
         print("\n[TIP] Suggested next steps:\n")
-        
+
         suggestions = []
-        
+
         # Layer selection suggestions
         if not has_layers:
             suggestions.append(
                 "  -> .from_layers(L[\"social\"])  # Filter to specific layers\n"
                 "    Example: L[\"social\"] + L[\"work\"] for multiple layers"
             )
-        
+
         # Filter suggestions
         if not has_filters and not has_grouping:
             suggestions.append(
                 "  -> .where(degree__gt=3)  # Filter nodes/edges by attributes\n"
                 "    Example: .where(layer=\"social\", degree__gt=5)"
             )
-        
+
         # Compute suggestions
         if not has_compute:
             suggestions.append(
                 "  -> .compute(\"degree\", \"betweenness_centrality\")  # Compute metrics\n"
                 "    Available: degree, betweenness_centrality, pagerank, clustering, ..."
             )
-        
+
         # Grouping suggestions
         if not has_grouping and has_layers:
             suggestions.append(
                 "  -> .per_layer()  # Group results by layer for per-layer analysis\n"
                 "    Then use: .top_k(), .aggregate(), .coverage()"
             )
-        
+
         if not has_grouping and self._select.target == Target.EDGES:
             suggestions.append(
                 "  -> .per_layer_pair()  # Group edges by source-target layer pairs"
             )
-        
+
         # UQ suggestions
         if has_compute and not has_uq:
             suggestions.append(
                 "  -> .uq(method=\"bootstrap\", n_samples=100)  # Add uncertainty quantification\n"
                 "    Methods: bootstrap, perturbation, seed, stratified_perturbation"
             )
-        
+
         # Grouping-specific suggestions
         if has_grouping and not is_coverage_filtered:
             suggestions.append(
@@ -3719,49 +3788,49 @@ class QueryBuilder:
             suggestions.append(
                 "  -> .end_grouping()  # Return to ungrouped context"
             )
-        
+
         # Ordering suggestions
         if has_compute and not has_ordering:
             suggestions.append(
                 "  -> .order_by(\"-degree\")  # Sort results (use '-' for descending)\n"
                 "    Example: .order_by(\"-betweenness_centrality\", \"node_id\")"
             )
-        
+
         # Limiting suggestions
         if has_ordering and not has_limit:
             suggestions.append(
                 "  -> .limit(10)  # Keep only top N results\n"
                 "    Alias: .head(10) for dplyr-style syntax"
             )
-        
+
         if has_grouping:
             suggestions.append(
                 "  -> .top_k(10, \"degree\")  # Get top-k items per group"
             )
-        
+
         # Explanation suggestions
         if has_compute and not has_explain:
             suggestions.append(
                 "  -> .explain()  # Add explanatory context (community, neighbors, layers)\n"
                 "    Options: neighbors_top=5, include_community=True"
             )
-        
+
         # Always suggest execute
         suggestions.append(
             "  -> .execute(network)  # Execute the query and get results"
         )
-        
+
         # Display suggestions
         for i, suggestion in enumerate(suggestions, 1):
             print(f"{i}. {suggestion}")
             if i < len(suggestions):
                 print()
-        
+
         print("\n" + "="*60)
         print("[TIP] Tip: Chain methods together for complex queries!")
         print("   Example: Q.nodes().where(...).compute(...).order_by(...).limit(...).execute(net)")
         print("="*60 + "\n")
-        
+
         return self
 
     def execute(
@@ -3787,23 +3856,23 @@ class QueryBuilder:
             QueryResult with results and metadata
         """
         from .executor import execute_ast
-        
+
         # Check if auto-detection is configured
         if hasattr(self, "_auto_detect_config"):
             config = self._auto_detect_config
             mode = config.get("mode")
             params_dict = config.get("params", {})
             write_attrs = config.get("write_attrs", {})
-            
+
             # Import auto_select_community
             from py3plex.algorithms.community_detection import auto_select_community
-            
+
             # Run auto-detection
             result = auto_select_community(network, mode=mode, **params_dict)
-            
+
             # Assign partition to network
             network.assign_partition(result.partition)
-            
+
             # Write additional attributes if community stats are available
             if hasattr(result, 'community_stats') and result.community_stats is not None:
                 # Write community stability if available
@@ -3812,7 +3881,7 @@ class QueryBuilder:
                     for (node, layer), conf in result.community_stats.node_confidence.items():
                         # Node is already a tuple (node, layer) in the partition
                         network.set_node_attribute((node, layer), stability_attr, conf)
-            
+
             # Write community ID
             community_id_attr = write_attrs.get("community_id", "community_id")
             for (node, layer), comm_id in result.partition.items():
@@ -3856,7 +3925,7 @@ class QueryBuilder:
         if not hasattr(self, "_explain_plan_flag"):
             self._explain_plan_flag = True
         return self
-    
+
     def planner(self, compute_policy: str = "explicit", enable_cache: bool = True, **kwargs) -> "QueryBuilder":
         """Configure query planner behavior.
         
@@ -3879,11 +3948,11 @@ class QueryBuilder:
         """
         if not hasattr(self, "_planner_config"):
             self._planner_config = {}
-        
+
         self._planner_config["compute_policy"] = compute_policy
         self._planner_config["enable_cache"] = enable_cache
         self._planner_config.update(kwargs)
-        
+
         return self
 
     def to_ast(self) -> Query:
@@ -4051,10 +4120,10 @@ class QueryBuilder:
                     def predicate_method(value):
                         return self.where(**{name: value})
                     return predicate_method
-        
+
         # Not a predicate pattern, raise AttributeError as usual
         raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
-    
+
     def name(self, query_name: str) -> "QueryBuilder":
         """Assign a name to this query for provenance tracking.
         
@@ -4077,7 +4146,7 @@ class QueryBuilder:
             self._select.metadata = {}
         self._select.metadata['name'] = query_name
         return self
-    
+
     def resolve(self, 
                 identity: Optional[str] = None,
                 conflicts: Optional[str] = None) -> "QueryBuilder":
@@ -4101,10 +4170,10 @@ class QueryBuilder:
             >>> combined = (q1 & q2).resolve(identity="by_id", conflicts="mean")
         """
         from .algebra import IdentityStrategy, ConflictResolution
-        
+
         if not hasattr(self._select, 'metadata'):
             self._select.metadata = {}
-        
+
         if identity is not None:
             try:
                 strategy = IdentityStrategy(identity)
@@ -4114,7 +4183,7 @@ class QueryBuilder:
                     f"Invalid identity strategy: {identity}. "
                     f"Must be 'by_id' or 'by_replica'"
                 )
-        
+
         if conflicts is not None:
             try:
                 resolution = ConflictResolution(conflicts)
@@ -4124,9 +4193,9 @@ class QueryBuilder:
                     f"Invalid conflict resolution: {conflicts}. "
                     f"Valid options: prefer_left, prefer_right, mean, max, min, keep_both, error"
                 )
-        
+
         return self
-    
+
     def __or__(self, other: "QueryBuilder") -> "QueryBuilder":
         """Union operator: q1 | q2
         
@@ -4149,12 +4218,12 @@ class QueryBuilder:
         """
         from .algebra import check_query_compatibility
         from copy import deepcopy
-        
+
         check_query_compatibility(self, other)
-        
+
         # Create new builder with combined logic
         result = QueryBuilder(self._select.target, autocompute=self._select.autocompute)
-        
+
         # Store algebra operation in metadata
         if not hasattr(result._select, 'metadata'):
             result._select.metadata = {}
@@ -4163,13 +4232,13 @@ class QueryBuilder:
             'left': getattr(self._select, 'metadata', {}).get('name', 'unnamed_left'),
             'right': getattr(other._select, 'metadata', {}).get('name', 'unnamed_right'),
         }
-        
+
         # For now, mark as algebra composition (execution will handle merging)
         result._select.metadata['is_algebra_composition'] = True
         result._select.metadata['algebra_operands'] = (deepcopy(self._select), deepcopy(other._select))
-        
+
         return result
-    
+
     def __and__(self, other: "QueryBuilder") -> "QueryBuilder":
         """Intersection operator: q1 & q2
         
@@ -4192,11 +4261,11 @@ class QueryBuilder:
         """
         from .algebra import check_query_compatibility
         from copy import deepcopy
-        
+
         check_query_compatibility(self, other)
-        
+
         result = QueryBuilder(self._select.target, autocompute=self._select.autocompute)
-        
+
         if not hasattr(result._select, 'metadata'):
             result._select.metadata = {}
         result._select.metadata['algebra_op'] = {
@@ -4204,12 +4273,12 @@ class QueryBuilder:
             'left': getattr(self._select, 'metadata', {}).get('name', 'unnamed_left'),
             'right': getattr(other._select, 'metadata', {}).get('name', 'unnamed_right'),
         }
-        
+
         result._select.metadata['is_algebra_composition'] = True
         result._select.metadata['algebra_operands'] = (deepcopy(self._select), deepcopy(other._select))
-        
+
         return result
-    
+
     def __sub__(self, other: "QueryBuilder") -> "QueryBuilder":
         """Difference operator: q1 - q2
         
@@ -4232,11 +4301,11 @@ class QueryBuilder:
         """
         from .algebra import check_query_compatibility
         from copy import deepcopy
-        
+
         check_query_compatibility(self, other)
-        
+
         result = QueryBuilder(self._select.target, autocompute=self._select.autocompute)
-        
+
         if not hasattr(result._select, 'metadata'):
             result._select.metadata = {}
         result._select.metadata['algebra_op'] = {
@@ -4244,12 +4313,12 @@ class QueryBuilder:
             'left': getattr(self._select, 'metadata', {}).get('name', 'unnamed_left'),
             'right': getattr(other._select, 'metadata', {}).get('name', 'unnamed_right'),
         }
-        
+
         result._select.metadata['is_algebra_composition'] = True
         result._select.metadata['algebra_operands'] = (deepcopy(self._select), deepcopy(other._select))
-        
+
         return result
-    
+
     def __xor__(self, other: "QueryBuilder") -> "QueryBuilder":
         """Symmetric difference operator: q1 ^ q2
         
@@ -4272,11 +4341,11 @@ class QueryBuilder:
         """
         from .algebra import check_query_compatibility
         from copy import deepcopy
-        
+
         check_query_compatibility(self, other)
-        
+
         result = QueryBuilder(self._select.target, autocompute=self._select.autocompute)
-        
+
         if not hasattr(result._select, 'metadata'):
             result._select.metadata = {}
         result._select.metadata['algebra_op'] = {
@@ -4284,12 +4353,12 @@ class QueryBuilder:
             'left': getattr(self._select, 'metadata', {}).get('name', 'unnamed_left'),
             'right': getattr(other._select, 'metadata', {}).get('name', 'unnamed_right'),
         }
-        
+
         result._select.metadata['is_algebra_composition'] = True
         result._select.metadata['algebra_operands'] = (deepcopy(self._select), deepcopy(other._select))
-        
+
         return result
-    
+
     def __repr__(self) -> str:
         return f"QueryBuilder(target={self._select.target.value})"
 

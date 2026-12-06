@@ -288,9 +288,29 @@ def _compute_eigenvector(G: nx.Graph, nodes: Optional[List] = None) -> Dict[Any,
 
 
 @measure_registry.register("pagerank", description="PageRank centrality")
-def _compute_pagerank(G: nx.Graph, nodes: Optional[List] = None) -> Dict[Any, float]:
-    """Compute PageRank for nodes."""
-    pagerank = nx.pagerank(G)
+def _compute_pagerank(
+    G: nx.Graph,
+    nodes: Optional[List] = None,
+    *,
+    weight: Optional[str] = "weight",
+    alpha: float = 0.85,
+    personalization: Optional[Dict] = None,
+    max_iter: int = 100,
+    tol: float = 1e-6,
+    nstart: Optional[Dict] = None,
+    dangling: Optional[Dict] = None,
+) -> Dict[Any, float]:
+    """Compute PageRank, preserving NetworkX defaults and parameter semantics."""
+    pagerank = nx.pagerank(
+        G,
+        weight=weight,
+        alpha=alpha,
+        personalization=personalization,
+        max_iter=max_iter,
+        tol=tol,
+        nstart=nstart,
+        dangling=dangling,
+    )
     if nodes is not None:
         return {node: pagerank.get(node, 0) for node in nodes}
     return pagerank
@@ -583,5 +603,3 @@ if _APPROX_AVAILABLE:
             pr = {node: pr.get(node, 0) for node in nodes}
         
         return pr, conv
-
-

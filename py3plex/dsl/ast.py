@@ -298,6 +298,7 @@ class ComputeItem:
     # True: explicitly enabled
     # False: explicitly disabled (query-level UQ opt-out for this metric)
     uncertainty_explicit: Optional[bool] = None
+    operator_params: Dict[str, Any] = field(default_factory=dict)
 
     @property
     def result_name(self) -> str:
@@ -672,6 +673,7 @@ class SelectStmt:
     layer_expr: Optional[LayerExpr] = None
     layer_set: Optional[Any] = None  # LayerSet type (Any to avoid circular import)
     where: Optional[ConditionExpr] = None
+    community_config: Optional[Dict[str, Any]] = None
     compute: List[ComputeItem] = field(default_factory=list)
     order_by: List[OrderItem] = field(default_factory=list)
     limit: Optional[int] = None
@@ -1696,6 +1698,7 @@ def _canonicalize_compute_item(item: ComputeItem) -> ComputeItem:
         approx=item.approx,
         kind=item.kind,
         uncertainty_explicit=item.uncertainty_explicit,
+        operator_params=dict(item.operator_params),
     )
 
 
@@ -1736,13 +1739,13 @@ def _canonicalize_select_stmt(select: SelectStmt) -> SelectStmt:
     """
     # Sort compute items for stable ordering (computes are order-independent)
     canonical_compute = _sort_compute_items([_canonicalize_compute_item(c) for c in select.compute])
-    
+
     # Canonicalize WHERE conditions
     canonical_where = _canonicalize_condition_expr(select.where)
-    
+
     # Canonicalize UQ config
     canonical_uq = _canonicalize_uq_config(select.uq_config)
-    
+
     # Create canonicalized SelectStmt
     return SelectStmt(
         target=select.target,
@@ -1756,11 +1759,17 @@ def _canonicalize_select_stmt(select: SelectStmt) -> SelectStmt:
         file_export=select.file_export,
         temporal_context=select.temporal_context,
         window_spec=select.window_spec,
-        group_by=sorted(select.group_by) if select.group_by else [],  # Sort group_by for stability
+        group_by=(
+            sorted(select.group_by) if select.group_by else []
+        ),  # Sort group_by for stability
         limit_per_group=select.limit_per_group,
         coverage_mode=select.coverage_mode,
         coverage_k=select.coverage_k,
-        coverage_p=_normalize_float(select.coverage_p) if select.coverage_p is not None else None,
+        coverage_p=(
+            _normalize_float(select.coverage_p)
+            if select.coverage_p is not None
+            else None
+        ),
         coverage_group=select.coverage_group,
         coverage_id_field=select.coverage_id_field,
         select_cols=list(select.select_cols) if select.select_cols else None,
@@ -1771,7 +1780,10 @@ def _canonicalize_select_stmt(select: SelectStmt) -> SelectStmt:
         rank_specs=list(select.rank_specs) if select.rank_specs else None,
         zscore_attrs=sorted(select.zscore_attrs) if select.zscore_attrs else None,
         post_filters=list(select.post_filters) if select.post_filters else None,
-        aggregate_specs=dict(select.aggregate_specs) if select.aggregate_specs else None,
+        community_config=select.community_config,
+        aggregate_specs=(
+            dict(select.aggregate_specs) if select.aggregate_specs else None
+        ),
         mutate_specs=dict(select.mutate_specs) if select.mutate_specs else None,
         autocompute=select.autocompute,
         uq_config=canonical_uq,
@@ -2222,6 +2234,7 @@ def _canonicalize_select_stmt_scoped(
         rank_specs=base.rank_specs,
         zscore_attrs=base.zscore_attrs,
         post_filters=base.post_filters,
+        community_config=base.community_config,
         aggregate_specs=base.aggregate_specs,
         mutate_specs=base.mutate_specs,
         autocompute=base.autocompute,

@@ -443,13 +443,19 @@ class DeduplicateComputations(OptimizationRule):
         except (TypeError, ValueError):
             return False
         return not any(
-            details.get(key)
-            for key in ("uncertainty", "approx")
+            details.get(key) for key in ("uncertainty", "approx", "operator_params")
         ) and not any(
             details.get(key) is not None
             for key in (
-                "method", "n_samples", "ci", "bootstrap_unit",
-                "bootstrap_mode", "n_null", "null_model", "random_state", "kind",
+                "method",
+                "n_samples",
+                "ci",
+                "bootstrap_unit",
+                "bootstrap_mode",
+                "n_null",
+                "null_model",
+                "random_state",
+                "kind",
             )
         )
 

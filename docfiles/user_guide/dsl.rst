@@ -3678,3 +3678,74 @@ See Also
 
 - ``tests/test_query_equivalence.py`` — full test suite covering all rules and scopes.
 - AGENTS.md §"Query Algebra, Canonicalization, Equivalence" for the formal specification.
+Layer analysis and result exports
+================================
+
+Custom ``compute()`` operators receive keyword arguments; ``Param`` references
+inside those arguments are bound recursively. UQ and approximation controls
+remain reserved builder parameters. Built-in ``pagerank`` also accepts explicit
+NetworkX options such as ``weight=None`` and ``alpha=0.9``.
+
+Use ``having(score__gte=0.5)`` for computed columns, including custom operator
+outputs. It runs after computation and before grouping/ranking/limiting;
+uncertainty dictionaries compare their mean. ``filter_expr()`` also sees
+computed values. Ordinary ``where()`` retains pre-compute semantics.
+
+.. code-block:: python
+
+   from py3plex.dsl import Q
+
+   result = (
+       Q.nodes()
+       .compute("layer_centrality", measure="pagerank", alias="layer_pr")
+       .compute("collapsed_centrality", measure="pagerank", alias="collapsed_pr")
+       .across_layers(median_pr="median(layer_pr)", collapsed_pr="mean(collapsed_pr)")
+       .mutate(ratio=lambda row: row["median_pr"] / row["collapsed_pr"])
+       .order_by("-ratio").limit(10).execute(net)
+   )
+   result.histogram("ratio", bins=30, log_x=True)
+   result.report_pdf("centrality.pdf", title="Centrality comparison")
+
+These operators support PageRank, degree centrality, betweenness centrality, and
+closeness centrality. Layer centrality computes full intralayer topology, not the
+filtered output subset. Collapsed centrality sums parallel intralayer channels
+within each layer, then averages over observed endpoint-pair layers (not all
+layers with absent edges counted as zero). Direction and isolates are preserved;
+interlayer edges are excluded. ``across_layers()`` uses native aggregates and
+preserves typed physical IDs.
+
+Independent communities and stability
+------------------------------------
+
+``community(scope="per_layer")`` or ``per_layer().community()`` detects each
+selected layer independently without changing source node attributes. Explicit
+``scope="global"`` preserves global partition semantics and now respects selected
+layers. Combine layer community queries with canonical partition UQ:
+
+.. code-block:: python
+
+   stable = (
+       Q.nodes().per_layer()
+       .community(method="louvain", n_iterations=3, top_k=2, random_state=0)
+       .uq(method="seed", n_samples=3, seed=0)
+       .compute("layer_centrality", measure="degree_centrality", alias="degree_score")
+       .having(top_community_probability=1, degree_score__gte=0.01)
+       .top_k(10, "degree_score").execute(net, progress=True)
+   )
+
+``top_community_probability`` measures membership in a largest community over
+all runs, not partition label agreement. Exactly ``top_k`` communities are chosen;
+size ties retain partition encounter order. Layer/replicate progress and
+per-layer community-size samples are included. Seed zero is respected. Additional
+metrics in this partition-UQ query are deterministic. Partition bootstrap still
+warns and falls back to seed variation; perturbation requires a noise model.
+``stable.community_size_summary()`` reports mean/std size pooled over communities
+and runs, plus mean/std community counts over runs (population standard deviations,
+``ddof=0``). This describes partition samples, not the final selected node rows.
+
+PDF exports paginate result rows and include a full captured query AST and
+provenance appendix. Pass ``dsl=`` with an executable builder expression to print
+that instead. Histogram log-x uses logarithmic bins and omits nonpositive values;
+only selected finite values contribute. Neither export changes global plotting
+state. Existing pandas and Matplotlib support is required; no new dependency is
+introduced.

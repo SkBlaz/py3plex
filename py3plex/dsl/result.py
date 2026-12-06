@@ -314,6 +314,99 @@ class QueryResult:
         """
         return self.meta.get("provenance")
 
+    def histogram(
+        self,
+        column: str,
+        bins: int = 30,
+        log_x: bool = False,
+        log_y: bool = False,
+        ax: Optional[Any] = None,
+    ) -> Any:
+        """Plot finite result values, comparing uncertainty columns by mean.
+
+        Args:
+            column: Result column to plot.
+            bins: Number of histogram bins.
+            log_x: Use logarithmic bin edges and x scale; omit nonpositive values.
+            log_y: Use logarithmic counts.
+            ax: Optional Matplotlib axes; otherwise create an unregistered figure.
+
+        Returns:
+            Matplotlib axes. Does not show, save, or change the global backend.
+        """
+        from .reporting import histogram
+
+        return histogram(self, column, bins, log_x, log_y, ax)
+
+    def community_size_summary(self) -> Any:
+        """Summarize per-layer community-size samples as a pandas DataFrame.
+
+        Community sizes are pooled over recorded runs (each community is one
+        observation). Counts are summarized across runs. Standard deviations
+        use ddof=0. This describes partition samples, not selected node rows.
+
+        Returns:
+            Columns layer, mean_size, std_size, mean_count, std_count, n_runs.
+        """
+        import numpy as np
+        import pandas as pd
+        from .errors import DslExecutionError
+
+        detection = self.meta.get("community_detection", {})
+        if detection.get("scope") != "per_layer":
+            raise DslExecutionError(
+                "community_size_summary() requires per-layer communities."
+            )
+        rows = []
+        for layer, data in detection["layers"].items():
+            samples = data["community_sizes"]
+            sizes = [size for sample in samples for size in sample]
+            counts = [len(sample) for sample in samples]
+            rows.append(
+                {
+                    "layer": layer,
+                    "mean_size": float(np.mean(sizes)) if sizes else None,
+                    "std_size": float(np.std(sizes)) if sizes else None,
+                    "mean_count": float(np.mean(counts)) if counts else None,
+                    "std_count": float(np.std(counts)) if counts else None,
+                    "n_runs": len(samples),
+                }
+            )
+        return pd.DataFrame(
+            rows,
+            columns=[
+                "layer",
+                "mean_size",
+                "std_size",
+                "mean_count",
+                "std_count",
+                "n_runs",
+            ],
+        )
+
+    def report_pdf(
+        self,
+        path: Union[str, Path],
+        title: str = "Network analysis",
+        columns: Optional[List[str]] = None,
+        dsl: Optional[str] = None,
+    ) -> Path:
+        """Export a paginated PDF table with query and provenance metadata.
+
+        Args:
+            path: Destination PDF path.
+            title: Report title.
+            columns: Columns to include (default: all exported columns).
+            dsl: Executable builder expression to display. If omitted, include
+                the captured AST; never infer an incomplete query string.
+
+        Returns:
+            The written path. Requires existing optional pandas/Matplotlib support.
+        """
+        from .reporting import report_pdf
+
+        return report_pdf(self, path, title, columns, dsl)
+
     @property
     def is_replayable(self) -> bool:
         """Check if this result has replayable provenance.

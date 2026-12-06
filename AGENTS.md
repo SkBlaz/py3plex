@@ -55,6 +55,38 @@
 
 ## NEW: Ergonomics Features (v1.1+)
 
+### Layer analysis and report ergonomics
+
+`compute()` forwards custom operator kwargs (including bound `Param` values).
+Built-in `pagerank` accepts explicit NetworkX PageRank options. Use `having()`
+to filter computed columns without modifying source attributes; `filter_expr()`
+also runs after computation. `where()` remains a pre-compute filter.
+
+```python
+result = (
+    Q.nodes()
+    .compute("layer_centrality", measure="pagerank", alias="layer_pr")
+    .compute("collapsed_centrality", measure="pagerank", alias="collapsed_pr")
+    .across_layers(median_pr="median(layer_pr)", collapsed_pr="mean(collapsed_pr)")
+    .mutate(ratio=lambda row: row["median_pr"] / row["collapsed_pr"])
+    .order_by("-ratio").limit(10).execute(net)
+)
+result.histogram("ratio", log_x=True)
+result.report_pdf("analysis.pdf", title="Centrality comparison")
+```
+
+Layer centrality excludes interlayer edges. Collapsed centrality sums channels
+within each layer and averages over observed endpoint-pair layers, preserving
+direction and isolates. `across_layers()` summarizes observed replicas by typed
+physical ID. `community(scope="per_layer")` or `per_layer().community()` detects
+independent layer partitions without changing the input graph. Combine with
+`.uq(method="seed", n_samples=3, seed=0)` and
+`.having(top_community_probability=1)` for membership in the two largest
+communities in every sampled run. The default `top_k=2` selects exactly two
+communities; ties retain partition encounter order. Progress identifies layers
+and replicates. See `feedback/dsl_lacking_functionality.md` for the historical
+custom-operator inventory and scope boundaries.
+
 py3plex v1.1+ includes systematic ergonomics improvements to reduce user friction and cognitive load. These features are designed for both humans and LLM agents.
 
 ### Interactive Query Building: `.hint()`
