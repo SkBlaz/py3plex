@@ -357,7 +357,25 @@ def _network_copy_with_edges(network: Any, edge_rows: List[Any]) -> Any:
         nx.MultiDiGraph,
     )
     standard_wrapper = network is original_graph or type(network) is multi_layer_network
-    if not standard_graph or not standard_wrapper:
+    storage = {"graph", "_node", "_adj", "_succ", "_pred", "__networkx_cache__"}
+    views = {
+        "nodes",
+        "edges",
+        "degree",
+        "adj",
+        "succ",
+        "pred",
+        "in_edges",
+        "out_edges",
+        "in_degree",
+        "out_degree",
+    }
+    standard_state = standard_graph and all(
+        name in storage
+        or (name in views and type(value).__module__.startswith("networkx."))
+        for name, value in original_graph.__dict__.items()
+    )
+    if not standard_state or not standard_wrapper:
         cloned = copy.deepcopy(network)
     else:
         # Copy node/graph state once, not edges that will immediately be discarded.

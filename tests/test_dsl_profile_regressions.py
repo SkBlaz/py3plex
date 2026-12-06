@@ -264,6 +264,18 @@ def test_resampled_wrapper_matches_old_copy_and_isolates_nested_state(directed):
     assert rows[0][2]["nested"]["value"] == [1]
 
 
+def test_resampling_preserves_custom_graph_state_with_conservative_copy():
+    graph = nx.MultiGraph()
+    graph.custom_state = {"value": [1]}
+    graph.add_edge("a", "b", weight=2)
+    result = _network_copy_with_edges(graph, [])
+    assert result.custom_state == graph.custom_state
+    result.custom_state["value"].append(2)
+    assert graph.custom_state == {"value": [1]}
+    assert result.number_of_edges() == 0
+    assert graph.number_of_edges() == 1
+
+
 def test_resampling_does_not_deepcopy_edges_that_are_discarded():
     class HeavyEdge:
         def __deepcopy__(self, memo):
