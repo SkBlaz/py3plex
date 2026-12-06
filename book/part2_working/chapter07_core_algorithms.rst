@@ -1,7 +1,7 @@
 .. _algorithms-chapter:
 
-Three Methods with Explicit Computational Contracts
-===================================================
+Degree, Betweenness and PageRank
+================================
 
 Degree
 ------
@@ -72,19 +72,3 @@ Specification Map
    * - Performance source sampling
      - One simple graph; 32 sampled sources, seed 42
      - None; approximate normalized vertex scores
-
-Backend delegation is independent of these transformations. The same
-NetworkX implementation can run on a projection or on replica states.
-Approximation and stochastic sampling are additional properties, not
-competing "native" and "delegated" method families.
-
-Counterexample to Repeated Brokerage
-------------------------------------
-
-The two uncoupled paths in the foundations chapter give x maximum
-betweenness in both layers. There is nevertheless no admissible cross-layer
-path. ``disconnected_paths()`` and ``cross_layer_brokerage()`` are executable
-in the companion and tested to return zero for every cross-layer score.
-Use "repeatedly prominent in layer rankings" for such selections.
-Community detection, embeddings and other families are navigation entries
-in Appendix E, not additional unworked claims in this chapter.

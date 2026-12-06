@@ -1,7 +1,7 @@
 .. _advanced-dsl-chapter:
 
-Coverage, Entity Ranking and Measured Approximation
-===================================================
+Coverage, Entity Ranking and Approximation
+==========================================
 
 Coverage Is Selection, Not Aggregation
 --------------------------------------
@@ -80,10 +80,8 @@ CPU model and TeX versions; the archive links the table to that hardware.
    :pyobject: measured_betweenness
    :language: python
 
-A quicker result with less-than-perfect top-ten overlap has an analytical
-price. Use this measurement to choose a screening tolerance, not to claim
-small score gaps are exact. No claim about optimizer runtime follows from
-this source-sampling experiment.
+Check exact scores for borderline candidates before treating the sampled
+top ten as the final selection.
 
 Uncertainty of the Whole Selection
 ----------------------------------
@@ -92,15 +90,4 @@ The social case reruns independent layer computation, top-k, coverage and
 entity ranking in every edge-bootstrap replicate. It reports both ranks and
 final-set membership. That distinction matters: a confidence interval for a
 single metric does not describe whether an item survives the full selection
-procedure. Additional temporal, semiring, embedding and pooling APIs remain
-in the versioned navigation appendix rather than adding unworked methods here.
-
-.. _limitations-stability-chapter:
-
-Interpretation Boundary
------------------------
-
-The following case studies establish results for specified synthetic graphs,
-not empirical influence, biological mechanisms or transport forecasts.
-Their controlled comparisons, complete replicate procedures and service
-calculations replace the earlier edition's unsupported numerical findings.
+procedure.

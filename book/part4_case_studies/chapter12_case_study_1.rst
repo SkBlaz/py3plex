@@ -1,12 +1,10 @@
-Social Multiplex: A Controlled Synthetic Comparison
-===================================================
+Social Multiplex: Representation and Selection
+==============================================
 
 **Status: constructed synthetic example, not an empirical social study.**
 People A--E and their relations are invented. No influence or communication
 behavior was observed. All tables in this chapter are generated at build time
 by ``scripts/book_companion.py``; CSVs and raw replicates accompany the PDF.
-The earlier edition's P07/P12 rankings and stable-top-three narrative are
-withdrawn: they had no reconstructible experiment.
 
 Data and Controlled Design
 --------------------------
@@ -33,9 +31,7 @@ compare rankings, not a purported increase in influence.
 The table separates degree from betweenness: reading within either pair of
 columns compares representation; moving between metrics changes the question.
 In this constructed network, both representations retain D at the top.
-Layers resolve differences among other people but do not overturn that
-leading conclusion. A representation-sensitive tie break is not evidence
-that one model is closer to social truth.
+The other rankings depend on both representation and metric.
 
 Selection Policy Is a Separate Intervention
 -------------------------------------------
@@ -97,5 +93,4 @@ replicate before summarization:
 The printed 5%--95% ranges are empirical replicate quantiles, not claims of
 90% population coverage. A difference range crossing zero precludes a
 uniform ordering under this model. Marginal score-interval overlap would not
-answer the paired question. The full arrays are in
-``social_replicates.json``; this chapter makes no stable-top-three claim.
+answer the paired question. The full arrays are in ``social_replicates.json``.

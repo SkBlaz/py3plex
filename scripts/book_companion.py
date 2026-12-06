@@ -25,6 +25,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.patches import FancyArrowPatch
 import networkx as nx
 import numpy as np
 
@@ -561,12 +562,25 @@ def figures(net: multi_layer_network, output: Path) -> None:
             ax=axes[0],
         )
         axes[0].text(-0.7, j, layer, fontsize=9)
-    intra = [(a, b) for a, b in g.edges if a[1] == b[1]]
-    inter = [(a, b) for a, b in g.edges if a[1] != b[1]]
-    nx.draw_networkx_edges(g, positions, edgelist=intra, ax=axes[0])
-    nx.draw_networkx_edges(
-        g, positions, edgelist=inter, style="dashed", alpha=0.25, ax=axes[0]
-    )
+    for a, b in g.edges:
+        interlayer = a[1] != b[1]
+        distance = sum(abs(x - y) for x, y in zip(positions[a], positions[b]))
+        # Curve nonadjacent edges so intermediate replicas are not false junctions.
+        bend = (0.18 if interlayer else 0.25) if distance > 1 else 0
+        axes[0].add_patch(
+            FancyArrowPatch(
+                positions[a],
+                positions[b],
+                arrowstyle="-",
+                connectionstyle=f"arc3,rad={bend}",
+                shrinkA=7,
+                shrinkB=7,
+                linewidth=1,
+                linestyle="dashed" if interlayer else "solid",
+                alpha=0.35 if interlayer else 1,
+                color="#333333",
+            )
+        )
     nx.draw_networkx_labels(
         g, positions, labels={n: n[0] for n in g}, font_size=8, ax=axes[0]
     )

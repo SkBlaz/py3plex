@@ -50,7 +50,6 @@ Practical Multilayer Network Analysis with Py3plex
    appendices/appendix_c_validation_scripts
    appendices/appendix_d_error_handling
    appendices/appendix_e_api_reference
-   part5_systems/chapter17_gui_overview
 
 .. raw:: latex
 

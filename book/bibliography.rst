@@ -1,18 +1,10 @@
-Edition Citation and Primary Sources
-====================================
+Bibliography
+============
 
 Recommended citation: Skrlj, B. (2026). *Practical Multilayer Network
 Analysis with Py3plex*, Version 2.0.94.
 https://github.com/SkBlaz/py3plex
 For this revision, append the full source commit from the companion manifest.
-The edition year is 2026, consistent with the cover and version note.
-
-Primary sources are cited beside the definitions or method claims they
-support. Publication title, year, volume, issue, pages or article number and
-DOI below were checked against DOI registration metadata for this revision.
-Theoretical papers do not determine current software execution semantics;
-those are specified and tested against the companion's exact source commit
-and locked NetworkX 3.5 environment.
 
 .. [Kivelä2014] Kivelä, M., Arenas, A., Barthelemy, M., Gleeson, J. P.,
    Moreno, Y., and Porter, M. A. (2014). Multilayer networks.

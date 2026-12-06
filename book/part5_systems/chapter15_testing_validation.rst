@@ -1,7 +1,7 @@
 .. _testing-chapter:
 
-Validation That Can Reject a Wrong Answer
-=========================================
+Testing Metric Scope and Invariants
+===================================
 
 ``tests/test_book_companion.py`` runs the same functions that generate
 the manuscript's evidence. It checks values and assumptions, not merely

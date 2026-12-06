@@ -84,6 +84,16 @@ latex_elements = {
         % Disable hyphenation in verbatim/code blocks to prevent soft-hyphen artifacts
         \usepackage{fancyvrb}
         \usepackage{needspace}
+        \usepackage{etoolbox}
+        % Digital edition: do not insert empty verso pages.
+        \let\cleardoublepage\clearpage
+        % Keep the RST bibliography title without a second chapter.
+        \patchcmd{\thebibliography}{\chapter*{\bibname}}{}{}{
+            \PackageError{py3plex-book}{Duplicate bibliography patch failed}{
+                The book requires the book document class.}
+        }
+        \renewenvironment{sphinxthebibliography}[1]
+            {\begin{thebibliography}{#1}}{\end{thebibliography}}
         % Ensure proper UTF-8 handling to prevent ￾ artifacts
         \DeclareUnicodeCharacter{FFFE}{}
     """,

@@ -1,5 +1,5 @@
-Design: Describe Transformations, Not Backend Labels
-====================================================
+Graph Transformations
+=====================
 
 py3plex supplies NetworkX-compatible replica graphs and compositional query
 interfaces [Skrlj2019a]_. An external graph algorithm does **not** flatten
@@ -23,8 +23,7 @@ retroactively compute the metric on a projected graph.
 
 These operations can be composed, but they are not interchangeable.
 Grouping result rows is a fifth, non-topological operation.
-The semantic contract later in the book tests the distinctions against the
-checked-out executor rather than relying on method names.
+The DSL scope example compares the resulting scores on the commuter graph.
 
 Independent Method Dimensions
 -----------------------------
@@ -33,5 +32,3 @@ Input transformation, algorithm, approximation and randomness are separate
 dimensions. A computation can use a supra graph, a delegated NetworkX
 algorithm and seeded source sampling simultaneously.
 The method specifications in the algorithms chapter expose all four.
-Additional packages and exact source links are consolidated in Appendix E;
-their existence is not evidence for any analysis in this book.

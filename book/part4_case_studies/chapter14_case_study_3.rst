@@ -1,17 +1,15 @@
-Transportation: Costs, Capacity and a Defined Service Outcome
-=============================================================
+Transport: Capacity, Routing Cost and Accessibility
+===================================================
 
 **Status: constructed synthetic scenario.** We reuse ``commuter_network()``,
 not a city's transport data. These transportation resilience claims apply
-only to the stated toy service model. The unsupported S04/S01 rank changes
-in the earlier edition are withdrawn.
+only to the stated toy service model.
 
 State Space and Units
 ---------------------
 
 The same five stations have metro, bus and walk replicas, with three-minute
-identity transfers between modes. There is no bike expansion or extra
-"transfer layer": transfers are interlayer **edges**.
+identity transfers between modes.
 ``time_min`` measures minutes; ``capacity_per_hour`` is a throughput proxy.
 ``cost_min`` is the distance used by weighted shortest paths.
 The generic ``weight`` field remains one and is not used for routing.
@@ -59,8 +57,8 @@ cost rises. Whether that is acceptable resilience depends on the declared
 service budget; a rank swap alone could establish neither outcome.
 The tests verify that no pair's best cost decreases when metro costs rise.
 
-An Actual Cross-Layer Path Statistic
-------------------------------------
+A Cross-Layer Path Statistic
+----------------------------
 
 For comparison, ``cross_layer_brokerage()`` uses weighted shortest paths on
 the full replica graph. Its unordered endpoint pairs have distinct station

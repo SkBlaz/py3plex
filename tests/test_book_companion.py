@@ -34,6 +34,10 @@ def test_commuter_identity_routes_and_hand_checked_degrees():
         ("E", "metro"): 1,
     }
     assert graph.degree(("A", "metro")) == 3
+    assert {
+        frozenset(node[0] for node in component)
+        for component in nx.connected_components(book.layer_graph(net, "bus"))
+    } == {frozenset("ACE"), frozenset("BD")}
     assert all(
         d["cost_min"] == 3
         for _, _, d in graph.edges(data=True)

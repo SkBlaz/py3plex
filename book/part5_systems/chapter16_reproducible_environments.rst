@@ -1,5 +1,5 @@
-Reproducing This Edition, Not Just Its Version Number
-=====================================================
+Reproducing the Book's Calculations
+===================================
 
 The release number 2.0.94 alone does not identify this manuscript revision.
 The **book-companion** CI artifact contains the rendered PDF, generated
@@ -48,10 +48,10 @@ After the locked installation described earlier, from the source root:
        book/_build/latex/py3plex_book.pdf
 
 CI uses ``latexmk`` to perform the necessary reruns and fails on TeX errors
-or clipped content; it no longer treats the existence of some PDF as success.
+or clipped content.
 It records ``lscpu``, Python, TeX and OS metadata in ``environment.txt``.
-The lock is the tested Python dependency closure; OS and TeX are separately
-recorded, not falsely described as frozen by pip.
+The lock covers Python dependencies; OS and TeX versions are recorded
+separately.
 
 Canonical Network, Same Observation Model
 -----------------------------------------
@@ -70,11 +70,3 @@ edge-observation model. It is not travel-demand uncertainty and not a
 bootstrap of the weighted service-cost estimand. The raw arrays are in
 ``commuter_replicates.json``. Resilience under a metro-capacity scenario
 was a different, explicitly deterministic calculation.
-
-Reproduction Boundary
----------------------
-
-Full graph hashes identify much more than node/edge/layer counts. They still
-cannot make a synthetic dataset empirical or a weak observation model
-credible. The artifact allows readers to inspect those choices directly,
-including where the book refuses a stronger interpretation.

@@ -1,10 +1,9 @@
-Gene-Labelled Networks: Selection Is Not Biological Evidence
-============================================================
+Gene-Labelled Networks: PageRank and a Null Comparison
+======================================================
 
 **Status: constructed synthetic example.** GA--GE are labels, not measured
 genes. This example audits a selection rule and supplies no biological
-validation. The previous edition's claim that four of ten genes were unchanged
-by weighting is withdrawn because no dataset or script supported it.
+validation.
 
 Exact Construction and Estimand
 -------------------------------
@@ -50,8 +49,8 @@ Preserved high degree can itself explain frequent selection. The null
 ignores shared assay bias and dependence between layers, and its loop model
 may be unsuitable for a real interaction assay.
 
-Why We Stop Short of Biological Interpretation
-----------------------------------------------
+An Independent Target Is Missing
+--------------------------------
 
 A genuine biological analysis needs identified assay snapshots, documented
 observability, and an independent target not used to define the layers

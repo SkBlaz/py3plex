@@ -113,6 +113,7 @@ jobs:
         name: book-companion
         path: |
           book/_build/latex/py3plex_book.pdf
+          book/_build/latex/py3plex_book.log
           book/_build/evidence/
           book/_build/companion-source.tar.gz
           book/requirements.lock

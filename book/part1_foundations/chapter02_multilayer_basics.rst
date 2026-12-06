@@ -1,7 +1,7 @@
 .. _multilayer-basics-chapter:
 
-Multilayer Basics: Calculate Before Interpreting
-================================================
+Replicas, Degree and Betweenness
+================================
 
 Following [Kivelä2014]_ and [Domenico2013]_, write
 :math:`\mathcal M=(V,L,V_M,E_{\rm intra},E_{\rm inter})`, where
@@ -85,5 +85,3 @@ One Reusable Analysis Checklist
 4. Separate metric computation from selection and coverage.
 5. Define the perturbation or null model and rerun the complete procedure.
 6. Archive scripts, locked environment, full hashes and generated evidence.
-
-Later chapters perform these steps rather than repeating this checklist.

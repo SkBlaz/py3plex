@@ -16,10 +16,6 @@ and the simpler-representation comparison:
    :pyobject: test_relabeling_invariant_and_simpler_representation_negative_control
    :language: python
 
-These tests check defined quantities, rather than placeholders named
-``invariant_holds`` or ``compare_semantics``. The main testing chapter
-also rejects an intentionally wrong scope assertion.
-
 The complete transport check is
 ``test_disruption_changes_cost_not_input_and_service_is_monotone`` in the
 same test file. It verifies the modified capacity and distance fields,

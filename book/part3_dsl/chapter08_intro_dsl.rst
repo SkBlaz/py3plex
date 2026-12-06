@@ -1,12 +1,11 @@
 .. _dsl-chapter:
 
-DSL Semantics: Computation Graph Is Not the Result Table
-========================================================
+DSL Computation Scope
+=====================
 
 The statements below describe the checked-out py3plex 2.0.94 implementation
 used by this companion. Source behavior is tested in
-``tests/test_book_companion.py``. Theory references do not establish
-implementation behavior; ``manifest.json`` identifies the source commit.
+``tests/test_book_companion.py``; ``manifest.json`` identifies the source commit.
 Other executable query examples are in ``examples/dsl_zoo/``.
 
 Semantic Contract for Node Queries
@@ -75,7 +74,4 @@ Builder Order and Mutability
 The builder is lazy and mutable. Splitting a chain into names can improve
 readability, but those names can refer to the same builder object; they are
 not automatically immutable intermediate queries.
-Method order or indentation is not proof of graph scope.
 Use ``to_ast()`` to capture a copy and inspect generated execution metadata.
-The next chapter prints an actual plan and distinguishes its diagnostic
-rewrites from executor behavior.

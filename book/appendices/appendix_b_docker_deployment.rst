@@ -28,6 +28,3 @@ These are identity-recording instructions, not the tested book build.
 An empty ``RepoDigests`` for an unpushed image is normal; its saved image
 and content hash must be archived if others are to use it.
 Bind-mounted inputs and the analysis script remain separate build/run inputs.
-
-Keep GUI use local or within a controlled network. The experimental GUI
-is not the source of this edition's generated results; see :ref:`gui-chapter`.
