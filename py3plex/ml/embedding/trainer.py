@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, List, Optional, Sequence
+from typing import Any, Sequence
 
 import numpy as np
 
@@ -24,7 +24,7 @@ class EmbeddingTrainer:
         self,
         *,
         backend: str = "numpy",
-        seed: Optional[int] = None,
+        seed: int | None = None,
     ) -> None:
         self.backend = backend
         self.seed = seed
@@ -34,17 +34,21 @@ class EmbeddingTrainer:
         self,
         network: Any,
         *,
-        nodes: Optional[Sequence[Any]] = None,
+        nodes: Sequence[Any] | None = None,
         walk_length: int = 40,
         num_walks: int = 10,
         p: float = 1.0,
         q: float = 1.0,
         biased: bool = False,
-    ) -> List[List[Any]]:
+    ) -> list[list[Any]]:
         """Generate random walks over graph nodes."""
-        G = build_graph_from_network(network=network, nodes=nodes, directed=False)
+        G = build_graph_from_network(
+            network=network,
+            nodes=nodes,
+            directed=bool(getattr(network, "directed", False)),
+        )
         start_nodes = list(G.nodes())
-        walks: List[List[Any]] = []
+        walks: list[list[Any]] = []
         if not start_nodes:
             return walks
         for _ in range(max(0, num_walks)):
@@ -55,9 +59,7 @@ class EmbeddingTrainer:
                         G, node, walk_length=walk_length, p=p, q=q, rng=self.rng
                     )
                 else:
-                    walk = random_walk(
-                        G, node, walk_length=walk_length, rng=self.rng
-                    )
+                    walk = random_walk(G, node, walk_length=walk_length, rng=self.rng)
                 walks.append(walk)
         return walks
 
@@ -68,7 +70,7 @@ class EmbeddingTrainer:
         dimensions: int = 128,
         window_size: int = 10,
         method: str = "skipgram",
-        item_ids: Optional[List[Any]] = None,
+        item_ids: list[Any] | None = None,
     ) -> EmbeddingResult:
         """Train a lightweight skipgram proxy via co-occurrence + SVD."""
         if item_ids is None:
@@ -101,7 +103,7 @@ class EmbeddingTrainer:
         p: float = 1.0,
         q: float = 1.0,
         biased: bool = False,
-        item_ids: Optional[List[Any]] = None,
+        item_ids: list[Any] | None = None,
         method: str = "skipgram",
     ) -> EmbeddingResult:
         """End-to-end train embeddings."""
@@ -123,7 +125,7 @@ class EmbeddingTrainer:
         )
 
 
-def generate_walks(network: Any, **kwargs) -> List[List[Any]]:
+def generate_walks(network: Any, **kwargs) -> list[list[Any]]:
     """Functional helper around :class:`EmbeddingTrainer.generate_walks`."""
     trainer = EmbeddingTrainer(
         backend=str(kwargs.pop("backend", "numpy")),

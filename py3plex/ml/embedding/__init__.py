@@ -1,25 +1,27 @@
 """First-class node/edge embedding API."""
 
 from .base import BaseEmbedding, EmbeddingResult
-from .node2vec import Node2VecEmbedding
 from .deepwalk import DeepWalkEmbedding
-from .netmf import NetMFEmbedding
+from .evaluation import evaluate_link_prediction_model
 from .line import LINEEmbedding
+from .link_prediction import LinkPredictionSplit, split_link_prediction
 from .metapath2vec import MetaPath2VecEmbedding
 from .multiplex import (
-    NodeLayerIndexer,
-    MultiLayerEmbeddingConfig,
     BaseMultiLayerEmbedding,
-    SupraNode2VecEmbedding,
-    SupraSpectralEmbedding,
-    SupraNetMFEmbedding,
-    MNEEmbedding,
+    LayerRegularizedEmbedding,
     MELLEmbedding,
+    MNEEmbedding,
+    MultiLayerEmbeddingConfig,
     MultiLayerGNNEmbedding,
     MultiplexNode2Vec,
+    NodeLayerIndexer,
     SupraAdjacencyEmbedding,
-    LayerRegularizedEmbedding,
+    SupraNetMFEmbedding,
+    SupraNode2VecEmbedding,
+    SupraSpectralEmbedding,
 )
+from .netmf import NetMFEmbedding
+from .node2vec import Node2VecEmbedding
 
 __all__ = [
     "BaseEmbedding",
@@ -29,6 +31,9 @@ __all__ = [
     "NetMFEmbedding",
     "LINEEmbedding",
     "MetaPath2VecEmbedding",
+    "evaluate_link_prediction_model",
+    "LinkPredictionSplit",
+    "split_link_prediction",
     "NodeLayerIndexer",
     "MultiLayerEmbeddingConfig",
     "BaseMultiLayerEmbedding",
