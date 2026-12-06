@@ -131,7 +131,7 @@ jobs:
           source .venv/bin/activate
         fi
         uv pip install pytest hypothesis pyarrow
-        uv run pytest -q tests/test_csv_onboarding.py tests/test_high_priority_review_regressions.py tests/test_analysis_correctness_followup.py tests/test_researcher_ux_regressions.py tests/test_performance_parity.py tests/test_embedding_link_prediction.py tests/test_ml_embedding_evaluation.py
+        uv run pytest -q tests/test_csv_onboarding.py tests/test_high_priority_review_regressions.py tests/test_analysis_correctness_followup.py tests/test_researcher_ux_regressions.py tests/test_performance_parity.py tests/test_embedding_link_prediction.py tests/test_ml_embedding_evaluation.py tests/test_dsl_profile_regressions.py
         if [ -f "run_tests.py" ]; then
           timeout 600 uv run python run_tests.py || echo " Tests timed out after 10 minutes"
         else

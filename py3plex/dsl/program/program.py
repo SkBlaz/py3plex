@@ -129,7 +129,7 @@ class GraphProgram:
         >>> print(program.hash())
         >>> result = program.execute(network)
     """
-    
+
     _canonical_ast: Query
     _type_signature: Type
     program_hash: str
@@ -149,7 +149,7 @@ class GraphProgram:
     def metadata(self) -> ProgramMetadata:
         """Return independent provenance and cost metadata."""
         return copy.deepcopy(self._metadata)
-    
+
     @classmethod
     def from_ast(
         cls,
@@ -179,13 +179,13 @@ class GraphProgram:
         """
         # Type check the AST
         type_check(ast)
-        
+
         # Deep copy AST to ensure immutability
         canonical_ast = copy.deepcopy(ast)
-        
+
         # Infer type signature
         type_signature = infer_type(canonical_ast)
-        
+
         # Create metadata
         metadata = ProgramMetadata(
             creation_timestamp=time.time(),
@@ -195,17 +195,17 @@ class GraphProgram:
             randomness_metadata=copy.deepcopy(randomness_meta),
             provenance_chain=copy.deepcopy(provenance) if provenance is not None else ["from_ast"],
         )
-        
+
         # Compute stable hash
         program_hash = cls._compute_hash(canonical_ast, metadata)
-        
+
         return cls(
             _canonical_ast=canonical_ast,
             _type_signature=type_signature,
             program_hash=program_hash,
             _metadata=metadata,
         )
-    
+
     @staticmethod
     def _compute_hash(ast: Query, metadata: ProgramMetadata) -> str:
         """Compute stable hash for the program.
@@ -222,18 +222,18 @@ class GraphProgram:
         # Serialize AST to canonical JSON (sorted keys)
         ast_dict = _ast_to_dict(ast)
         ast_json = json.dumps(ast_dict, sort_keys=True, separators=(',', ':'))
-        
+
         # Serialize relevant metadata (exclude timestamp for reproducibility)
         meta_dict = {
             "dsl_version": metadata.dsl_version,
             "library_version": metadata.library_version,
         }
         meta_json = json.dumps(meta_dict, sort_keys=True, separators=(',', ':'))
-        
+
         # Combine and hash
         combined = f"{ast_json}|{meta_json}"
         return hashlib.sha256(combined.encode('utf-8')).hexdigest()
-    
+
     def hash(self) -> str:
         """Return the stable program hash.
         
@@ -245,7 +245,7 @@ class GraphProgram:
             'a3b5c7d9...'
         """
         return self.program_hash
-    
+
     def execute(
         self,
         network: Any,
@@ -285,7 +285,7 @@ class GraphProgram:
             import numpy as np
             random.seed(seed)
             np.random.seed(seed)
-        
+
         if optimize is None:
             from py3plex import config
             optimize = bool(getattr(config, "OPTIMIZER_ENABLED", False))
@@ -295,22 +295,26 @@ class GraphProgram:
         cache_key = None
         use_cache = seed is not None and cache_policy != "disabled"
         if use_cache and cache_policy == "auto":
-            # Filtering, aliases and ordering do not make degree expensive
+            # Filtering, aliases and ordering do not make degree or PageRank expensive
             # enough to justify a content hash. Explicit caching remains safe
             # for direct graph/attribute edits because it hashes all content.
             select = self.canonical_ast.select
-            cheap_degree = (
+            cheap_measure = (
                 select is not None
                 and select.target == Target.NODES
                 and bool(select.compute)
-                and all(item.name == "degree" and not item.uncertainty
-                        and not item.approx for item in select.compute)
+                and all(
+                    item.name in {"degree", "pagerank"}
+                    and not item.uncertainty
+                    and not item.approx
+                    for item in select.compute
+                )
                 and select.uq_config is None
                 and select.auto_community_config is None
                 and select.sensitivity_spec is None
                 and select.embedding_spec is None
             )
-            use_cache = not cheap_degree
+            use_cache = not cheap_measure
         if use_cache:
             from .cache import (
                 get_global_cache,
@@ -321,7 +325,7 @@ class GraphProgram:
                 CacheKey,
             )
             cache = get_global_cache()
-            
+
             try:
                 execution_context = execution_fingerprint(
                     seed=seed,
@@ -347,13 +351,13 @@ class GraphProgram:
                     execution_context=execution_context,
                     environment_signature=environment_signature(),
                 )
-            
+
             # Try to get from cache
             if cache_key is not None:
                 cached_result = cache.get(cache_key)
                 if cached_result is not None:
                     return cached_result
-        
+
         # Execute the query
         result = execute_ast(
             network=network,
@@ -364,13 +368,13 @@ class GraphProgram:
             planner_config=planner_config,
             optimize=optimize,
         )
-        
+
         # Store in cache if enabled
         if cache_key is not None:
             cache.put(cache_key, result)
-        
+
         return result
-    
+
     def compose(self, other: GraphProgram) -> GraphProgram:
         """Combine compatible metric computations into one program.
         
@@ -393,20 +397,20 @@ class GraphProgram:
             >>> composed = p1.compose(p2)
         """
         merged_ast = _merge_asts(self.canonical_ast, other.canonical_ast)
-        
+
         # Merge provenance
         merged_provenance = (
             list(self.metadata.provenance_chain) + 
             ["compose"] + 
             list(other.metadata.provenance_chain)
         )
-        
+
         # Create new program
         return GraphProgram.from_ast(
             merged_ast,
             provenance=merged_provenance,
         )
-    
+
     def optimize(
         self,
         rules=None,
@@ -438,15 +442,15 @@ class GraphProgram:
             >>> optimized = program.optimize(budget="30s", objective=CostObjective.MIN_TIME)
         """
         from .rewrite import apply_rewrites
-        
+
         # If budget is specified, use cost-based optimization
         if budget is not None or objective is not None:
             from .rewrite import RewriteContext
-            
+
             # Create or update context with objective
             if context is None:
                 context = RewriteContext()
-            
+
             if objective is not None:
                 # Store objective in context for cost-aware rewrite decisions
                 context = RewriteContext(
@@ -455,9 +459,9 @@ class GraphProgram:
                     network_stats=context.network_stats,
                     metadata={**context.metadata, "cost_objective": objective},
                 )
-        
+
         return apply_rewrites(self, rules=rules, context=context, fixpoint=fixpoint)
-    
+
     def explain(self, network: Optional[Any] = None) -> str:
         """Generate human-readable explanation of the program.
 
@@ -692,26 +696,26 @@ class GraphProgram:
             "type_self": str(self.type_signature),
             "type_other": str(other.type_signature),
         }
-        
+
         # Compare AST targets
         if self.canonical_ast.select.target != other.canonical_ast.select.target:
             diff_result["target_differs"] = {
                 "self": self.canonical_ast.select.target.value,
                 "other": other.canonical_ast.select.target.value,
             }
-        
+
         # Compare compute items
         self_metrics = {c.result_name for c in self.canonical_ast.select.compute}
         other_metrics = {c.result_name for c in other.canonical_ast.select.compute}
-        
+
         if self_metrics != other_metrics:
             diff_result["metrics_differ"] = {
                 "only_in_self": list(self_metrics - other_metrics),
                 "only_in_other": list(other_metrics - self_metrics),
             }
-        
+
         return diff_result
-    
+
     def to_dict(self) -> Dict[str, Any]:
         """Serialize program to dictionary.
         
@@ -740,7 +744,7 @@ class GraphProgram:
         out_path = Path(path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
-    
+
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> GraphProgram:
         """Deserialize program from dictionary.

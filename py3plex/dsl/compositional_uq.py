@@ -340,13 +340,37 @@ def _network_edge_rows(network: Any) -> List[Any]:
     if graph is None:
         return []
     if graph.is_multigraph():
-        return [(u, v, copy.deepcopy(data)) for u, v, _key, data in graph.edges(keys=True, data=True)]
-    return [(u, v, copy.deepcopy(data)) for u, v, data in graph.edges(data=True)]
+        return [(u, v, data) for u, v, _key, data in graph.edges(keys=True, data=True)]
+    return list(graph.edges(data=True))
 
 
 def _network_copy_with_edges(network: Any, edge_rows: List[Any]) -> Any:
     """Copy a graph/network and replace its edges without mutating the source."""
-    cloned = copy.deepcopy(network)
+    import networkx as nx
+    from py3plex.core.multinet import multi_layer_network
+
+    original_graph = getattr(network, "core_network", network)
+    standard_graph = type(original_graph) in (
+        nx.Graph,
+        nx.DiGraph,
+        nx.MultiGraph,
+        nx.MultiDiGraph,
+    )
+    standard_wrapper = network is original_graph or type(network) is multi_layer_network
+    if not standard_graph or not standard_wrapper:
+        cloned = copy.deepcopy(network)
+    else:
+        # Copy node/graph state once, not edges that will immediately be discarded.
+        empty_graph = nx.create_empty_copy(original_graph, with_data=False)
+        memo = {id(original_graph): empty_graph}
+        empty_graph.add_nodes_from(
+            [
+                (copy.deepcopy(node, memo), copy.deepcopy(data, memo))
+                for node, data in original_graph.nodes(data=True)
+            ]
+        )
+        empty_graph.graph.update(copy.deepcopy(original_graph.graph, memo))
+        cloned = copy.deepcopy(network, memo)
     if hasattr(cloned, "core_network"):
         if cloned.core_network is None:
             cloned._initiate_network()

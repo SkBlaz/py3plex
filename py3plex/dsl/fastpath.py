@@ -416,6 +416,9 @@ def match_fastpath(select_stmt: Any) -> Optional[FastPlan]:
     plan._layer_set = _layer_set  # type: ignore[attr-defined]
     plan._layer_expr = _layer_expr  # type: ignore[attr-defined]
 
+    if where is None and _layer_set is None and _layer_expr is None:
+        return None
+
     return plan
 
 
@@ -458,7 +461,7 @@ def build_fast_index(network: Any, plan: FastPlan) -> FastIndex:
             active_layers = plan.allowed_layers
 
     if plan.target == "nodes":
-        _build_node_index(network, idx, active_layers)
+        _build_node_index(network, idx, active_layers, plan)
     else:
         _build_edge_index(network, idx, plan)
 
@@ -466,7 +469,7 @@ def build_fast_index(network: Any, plan: FastPlan) -> FastIndex:
 
 
 def _build_node_index(
-    network: Any, idx: FastIndex, active_layers: Optional[Set[str]]
+    network: Any, idx: FastIndex, active_layers: Optional[Set[str]], plan: FastPlan
 ) -> None:
     """Populate node fields of *idx*."""
     # core_network is None for freshly-created empty networks.
@@ -474,20 +477,17 @@ def _build_node_index(
     G = network.core_network  # type: ignore[attr-defined]
     if G is None:
         return
-    degree_map: Dict[Any, int] = dict(G.degree())
+    needs_degree = plan.node_degree_min is not None or plan.node_degree_max is not None
 
-    all_nodes = list(network.get_nodes())
-
-    for i, node_tuple in enumerate(all_nodes):
+    for node_tuple in network.get_nodes():
         # node_tuple is (node_id, layer)
         if not isinstance(node_tuple, tuple) or len(node_tuple) < 2:
             continue
-        node_id, layer = node_tuple[0], node_tuple[1]
+        layer = node_tuple[1]
         if active_layers is not None and layer not in active_layers:
             continue
 
-        # degree_map keys are (node_id, layer) tuples — must look up with full tuple
-        deg = degree_map.get(node_tuple, degree_map.get(node_id, 0))
+        deg = G.degree(node_tuple) if needs_degree else 0
         pos = len(idx.nodes_list)
         idx.nodes_list.append(node_tuple)
         idx.node_layers.append(str(layer))
@@ -504,7 +504,16 @@ def _build_edge_index(network: Any, idx: FastIndex, plan: FastPlan) -> None:
     G = network.core_network  # type: ignore[attr-defined]
     if G is None:
         return
-    degree_map: Dict[Any, int] = dict(G.degree())
+    needs_degree = any(
+        bound is not None
+        for bound in (
+            plan.src_degree_min,
+            plan.src_degree_max,
+            plan.dst_degree_min,
+            plan.dst_degree_max,
+        )
+    )
+    degree_map: Dict[Any, int] = {}
 
     # Resolve allowed layer pairs from from_layers / layer_expr
     active_layers: Optional[Set[str]] = None
@@ -518,8 +527,8 @@ def _build_edge_index(network: Any, idx: FastIndex, plan: FastPlan) -> None:
 
     for edge in all_edges:
         # Edge tuples: (src, dst, data_dict) or (src, dst, src_layer, dst_layer, ...)
-        if len(edge) == 3 and isinstance(edge[2], dict):
-            src, dst, data = edge
+        if len(edge) in (3, 4) and isinstance(edge[-1], dict):
+            src, dst, data = edge[0], edge[1], edge[-1]
             # In multilayer networks, src/dst are (node_id, layer) tuples;
             # extract the layer directly from the tuple if possible.
             if isinstance(src, tuple) and len(src) == 2:
@@ -542,15 +551,19 @@ def _build_edge_index(network: Any, idx: FastIndex, plan: FastPlan) -> None:
                 continue
         # Active layer filter from from_layers
         if active_layers is not None:
-            if src_layer not in active_layers or dst_layer not in active_layers:
+            if src_layer not in active_layers and dst_layer not in active_layers:
                 continue
 
+        if needs_degree:
+            if src not in degree_map:
+                degree_map[src] = G.degree(src)
+            if dst not in degree_map:
+                degree_map[dst] = G.degree(dst)
         src_deg = degree_map.get(src, 0)
         dst_deg = degree_map.get(dst, 0)
 
         pos = len(idx.edges_list)
-        # Store in baseline-compatible format: (src, dst, data_dict)
-        idx.edges_list.append((src, dst, data))
+        idx.edges_list.append(edge)
         idx.edge_src_degree.append(src_deg)
         idx.edge_dst_degree.append(dst_deg)
 
