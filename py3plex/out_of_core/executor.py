@@ -15,7 +15,7 @@ import sqlite3
 import tempfile
 import os
 import time
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, TYPE_CHECKING, Union
 
 from .errors import UnsupportedOutOfCoreOperation
 from .network import OutOfCoreNetwork
@@ -25,8 +25,16 @@ from .operators import (
     limit as op_limit,
     top_n,
 )
-from .readers import build_predicates, make_edge_reader
-from .schema import canonical_undirected_edge_key
+from .readers import ArrowEdgeReader, CsvEdgeReader, JsonlEdgeReader, build_predicates, make_edge_reader
+from .schema import ConditionSpec, CoverageSpec, GroupSpec, OrderSpec, QueryPlan, canonical_undirected_edge_key
+
+if TYPE_CHECKING:
+    from pandas import DataFrame
+    from pyarrow import Table
+    from py3plex.dsl.ast import Query, SelectStmt
+
+Row = Dict[str, object]
+RowPredicate = Callable[[Row], bool]
 
 
 # ---------------------------------------------------------------------------
@@ -51,8 +59,8 @@ class QueryResultOutOfCore:
 
     def __init__(
         self,
-        items: List[Any],
-        attributes: Dict[str, List[Any]],
+        items: List[Tuple[object, ...]],
+        attributes: Dict[str, List[object]],
         target: str,
         meta: Optional[Dict[str, Any]] = None,
         max_rows: Optional[int] = DEFAULT_MAX_ROWS,
@@ -83,7 +91,7 @@ class QueryResultOutOfCore:
             grouped_by=self.grouped_by,
         )
 
-    def to_pandas(self, limit: Optional[int] = DEFAULT_MAX_ROWS):
+    def to_pandas(self, limit: Optional[int] = DEFAULT_MAX_ROWS) -> DataFrame:
         """Convert to a pandas DataFrame.
 
         Args:
@@ -128,7 +136,7 @@ class QueryResultOutOfCore:
             df[col] = vals[:len(df)]
         return df
 
-    def to_arrow(self, limit: Optional[int] = DEFAULT_MAX_ROWS):
+    def to_arrow(self, limit: Optional[int] = DEFAULT_MAX_ROWS) -> Table:
         """Convert to an Arrow table (requires pyarrow).
 
         Args:
@@ -157,7 +165,7 @@ class QueryResultOutOfCore:
 # Helper: build layer filter predicates
 # ---------------------------------------------------------------------------
 
-def _layer_predicates(layer_names: Optional[List[str]]) -> List:
+def _layer_predicates(layer_names: Optional[List[str]]) -> List[RowPredicate]:
     """Return predicates that filter edges to *layer_names*.
 
     For edge queries we check source_layer and target_layer both.
@@ -178,7 +186,7 @@ def _layer_predicates(layer_names: Optional[List[str]]) -> List:
         return []
     layer_set = set(layer_names)
 
-    def _pred(row: dict) -> bool:
+    def _pred(row: Row) -> bool:
         sl = row.get("source_layer", "")
         tl = row.get("target_layer", "")
         return sl in layer_set or tl in layer_set
@@ -210,7 +218,7 @@ class OutOfCoreBackend:
     # Public API
     # ------------------------------------------------------------------
 
-    def execute(self, plan: Dict[str, Any]) -> QueryResultOutOfCore:
+    def execute(self, plan: QueryPlan) -> QueryResultOutOfCore:
         """Execute a query plan and return a QueryResultOutOfCore.
 
         The *plan* dict mirrors the minimal subset of the DSL v2 AST that
@@ -274,7 +282,7 @@ class OutOfCoreBackend:
     # Edge selection
     # ------------------------------------------------------------------
 
-    def _execute_edges(self, plan: Dict[str, Any]) -> QueryResultOutOfCore:
+    def _execute_edges(self, plan: QueryPlan) -> QueryResultOutOfCore:
         layer_names = plan.get("layer_names")
         conditions = plan.get("conditions", [])
         order_spec = plan.get("order_by")
@@ -316,16 +324,16 @@ class OutOfCoreBackend:
 
     def _execute_edges_coverage(
         self,
-        reader,
-        preds: List,
-        coverage_spec: Dict[str, Any],
-        plan: Dict[str, Any],
+        reader: Union[ArrowEdgeReader, CsvEdgeReader, JsonlEdgeReader],
+        preds: List[RowPredicate],
+        coverage_spec: CoverageSpec,
+        plan: QueryPlan,
     ) -> QueryResultOutOfCore:
         """Apply coverage filter: keep edges present in >= k layer pairs."""
         k = coverage_spec.get("k", 1)
         directed = plan.get("directed", self.network.directed)
 
-        def base_key(row):
+        def base_key(row: Row) -> Tuple[str, str]:
             source = str(row.get("source", ""))
             target = str(row.get("target", ""))
             return (source, target) if directed else canonical_undirected_edge_key(source, target)
@@ -361,16 +369,16 @@ class OutOfCoreBackend:
 
     def _execute_edges_groupby(
         self,
-        reader,
-        preds: List,
-        groupby_spec: Dict[str, Any],
-        plan: Dict[str, Any],
+        reader: Union[ArrowEdgeReader, CsvEdgeReader, JsonlEdgeReader],
+        preds: List[RowPredicate],
+        groupby_spec: GroupSpec,
+        plan: QueryPlan,
     ) -> QueryResultOutOfCore:
         """Execute per-layer edge aggregations."""
         key_fields = groupby_spec.get("key_fields", ["source_layer", "target_layer"])
         aggs_spec = groupby_spec.get("aggregations", {"edge_count": "count"})
 
-        agg_fns: Dict[str, Any] = {}
+        agg_fns: Dict[str, Callable[[List[Row]], object]] = {}
         for out_col, agg_type in aggs_spec.items():
             if agg_type == "count":
                 agg_fns[out_col] = lambda buf: len(buf)
@@ -379,7 +387,7 @@ class OutOfCoreBackend:
                     float(r.get("weight") or 0) for r in buf
                 )
             elif agg_type == "mean_weight":
-                def _mean(buf):
+                def _mean(buf: List[Row]) -> float:
                     vals = [float(r.get("weight") or 0) for r in buf]
                     return sum(vals) / len(vals) if vals else 0.0
                 agg_fns[out_col] = _mean
@@ -396,8 +404,8 @@ class OutOfCoreBackend:
         )
 
         # Build QueryResultOutOfCore from aggregation rows
-        items = []
-        attrs: Dict[str, List] = {col: [] for col in agg_fns}
+        items: List[Tuple[object, ...]] = []
+        attrs: Dict[str, List[object]] = {col: [] for col in agg_fns}
         for grow in grouped:
             key_tuple = tuple(grow.get(f, "") for f in key_fields)
             if len(key_fields) == 2:
@@ -419,7 +427,7 @@ class OutOfCoreBackend:
     # Node selection (with out-of-core degree computation)
     # ------------------------------------------------------------------
 
-    def _execute_nodes(self, plan: Dict[str, Any]) -> QueryResultOutOfCore:
+    def _execute_nodes(self, plan: QueryPlan) -> QueryResultOutOfCore:
         layer_names = plan.get("layer_names")
         conditions = plan.get("conditions", [])
         order_spec = plan.get("order_by")
@@ -470,12 +478,12 @@ class OutOfCoreBackend:
     def _execute_nodes_with_degree(
         self,
         layer_names: Optional[List[str]],
-        degree_conditions: List[Dict],
-        other_conditions: List[Dict],
-        groupby_spec: Optional[Dict],
-        order_spec: Optional[Dict],
+        degree_conditions: List[ConditionSpec],
+        other_conditions: List[ConditionSpec],
+        groupby_spec: Optional[GroupSpec],
+        order_spec: Optional[OrderSpec],
         limit_n: Optional[int],
-        plan: Dict[str, Any],
+        plan: QueryPlan,
     ) -> QueryResultOutOfCore:
         """Compute node degrees out-of-core via SQLite then filter/sort."""
         plan.get("directed", self.network.directed)
@@ -544,7 +552,7 @@ class OutOfCoreBackend:
                 f"WHERE {where_clause} {order_clause} {limit_clause}",
                 sql_params,
             )
-            db_rows = cur.fetchall()
+            db_rows: List[Tuple[str, str, int]] = cur.fetchall()
             conn.close()
 
         finally:
@@ -563,7 +571,7 @@ class OutOfCoreBackend:
             for (node, layer), _deg in zip(items, degree_vals):
                 layer_counts[layer] = layer_counts.get(layer, 0) + 1
             grp_items = [(layer,) for layer in sorted(layer_counts)]
-            grp_attrs = {"node_count": [layer_counts[l[0]] for l in grp_items]}
+            grp_attrs: Dict[str, List[object]] = {"node_count": [layer_counts[l[0]] for l in grp_items]}
             return QueryResultOutOfCore(
                 items=grp_items,
                 attributes=grp_attrs,
@@ -581,17 +589,17 @@ class OutOfCoreBackend:
     def _scan_node_table(
         self,
         layer_names: Optional[List[str]],
-        conditions: List[Dict],
-        order_spec: Optional[Dict],
+        conditions: List[ConditionSpec],
+        order_spec: Optional[OrderSpec],
         limit_n: Optional[int],
-        plan: Dict[str, Any],
+        plan: QueryPlan,
     ) -> QueryResultOutOfCore:
         """Scan the node table when it exists."""
         reader = make_edge_reader(
             self.network.nodes_path,
             self.network.nodes_format or "csv",
         )
-        preds: List = []
+        preds: List[RowPredicate] = []
         if layer_names:
             layer_set = set(layer_names)
             preds.append(lambda r: r.get("layer", "") in layer_set)
@@ -619,12 +627,12 @@ class OutOfCoreBackend:
 
     @staticmethod
     def _rows_to_edge_result(
-        rows: Iterable[dict],
-        plan: Dict[str, Any],
+        rows: Iterable[Row],
+        plan: QueryPlan,
     ) -> QueryResultOutOfCore:
         """Materialize result columns while consuming the input once."""
-        items = []
-        attrs: Dict[str, List] = {}
+        items: List[Tuple[object, ...]] = []
+        attrs: Dict[str, List[object]] = {}
         identity = ("source", "target", "source_layer", "target_layer")
         for index, row in enumerate(rows):
             if index == 0:
@@ -683,7 +691,7 @@ _OP_MAP = {
 }
 
 
-def _ast_to_ooc_plan(select) -> Dict[str, Any]:
+def _ast_to_ooc_plan(select: SelectStmt) -> QueryPlan:
     """Translate a DSL v2 SelectStmt into an out-of-core plan dict.
 
     Only the MVP subset is translated; unsupported constructs raise
@@ -707,7 +715,7 @@ def _ast_to_ooc_plan(select) -> Dict[str, Any]:
             f"target={target_str!r} — only 'nodes' and 'edges' are supported out-of-core.",
         )
 
-    plan: Dict[str, Any] = {"target": target_str}
+    plan: QueryPlan = {"target": target_str}
 
     # Layer filter
     layer_names = None
@@ -721,7 +729,7 @@ def _ast_to_ooc_plan(select) -> Dict[str, Any]:
         plan["layer_names"] = layer_names
 
     # WHERE conditions (AND-only; OR raises unsupported)
-    conditions: List[Dict[str, Any]] = []
+    conditions: List[ConditionSpec] = []
     if select.where is not None:
         cond_expr = select.where
         # Check for OR operators which we don't support out-of-core
@@ -787,7 +795,7 @@ def _ast_to_ooc_plan(select) -> Dict[str, Any]:
     return plan
 
 
-def execute_dsl_on_ooc(network: "OutOfCoreNetwork", query) -> "QueryResultOutOfCore":
+def execute_dsl_on_ooc(network: OutOfCoreNetwork, query: Query) -> QueryResultOutOfCore:
     """Execute a DSL v2 Query against an OutOfCoreNetwork.
 
     This is the bridge between the standard ``Q.edges().execute(net)`` /

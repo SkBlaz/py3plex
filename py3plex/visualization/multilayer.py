@@ -2,7 +2,9 @@
 
 # draw multi layered network, takes .nx object list as input
 
-from typing import Any, Dict, List, Optional, Tuple, Union
+from __future__ import annotations
+
+from typing import Any, Dict, Hashable, List, Optional, Tuple, Union
 import warnings
 
 import networkx as nx
@@ -10,6 +12,7 @@ import numpy as np
 
 from py3plex import config
 from py3plex.core.nx_compat import nx_info
+from py3plex.core.types import LayerGraph, NodeReplica
 from py3plex.exceptions import Py3plexLayoutError, VisualizationError
 from py3plex.logging_config import get_logger
 
@@ -26,6 +29,8 @@ except ImportError:
 import random
 
 import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
+from matplotlib.backend_bases import MouseEvent
 
 from . import bezier  # those are bezier curves
 from . import colors  # those are color ranges
@@ -42,8 +47,8 @@ except ImportError:
 
 
 def _get_background_colors(
-    background_color: str, num_networks: int, alphalevel: float
-) -> tuple:
+    background_color: Optional[str], num_networks: int, alphalevel: float
+) -> Tuple[List[str], float]:
     """Get background color palette for multilayer visualization.
 
     Args:
@@ -85,8 +90,8 @@ def _get_network_colors(networks_color: str, num_networks: int) -> List[str]:
 
 
 def _preprocess_network(
-    network: nx.Graph, remove_isolated_nodes: bool, verbose: bool
-) -> tuple:
+    network: LayerGraph, remove_isolated_nodes: bool, verbose: bool
+) -> Tuple[LayerGraph, Dict[Hashable, Any], Dict[Hashable, int]]:
     """Preprocess a single network layer before drawing.
 
     Args:
@@ -127,7 +132,7 @@ def _preprocess_network(
 
 
 def _compute_node_sizes(
-    degrees: dict, node_size: int, scale_by_size: bool
+    degrees: Dict[Hashable, int], node_size: int, scale_by_size: bool
 ) -> List[float]:
     """Compute node sizes based on degrees and scaling preference.
 
@@ -140,7 +145,7 @@ def _compute_node_sizes(
         List[float]: List of node sizes
     """
     if scale_by_size:
-        node_sizes = [vx * node_size for vx in degrees.values()]
+        node_sizes: List[float] = [vx * node_size for vx in degrees.values()]
     else:
         node_sizes = [node_size for _ in degrees.values()]
 
@@ -152,7 +157,7 @@ def _compute_node_sizes(
 
 
 def _draw_background_shape(
-    shape_subplot: Any,
+    shape_subplot: Axes,
     background_shape: str,
     start_location: float,
     alphalevel: float,
@@ -204,28 +209,28 @@ def _draw_background_shape(
 
 
 def draw_multilayer_default(
-    network_list: Union[List[nx.Graph], Dict[Any, nx.Graph]],
+    network_list: Union[List[LayerGraph], Dict[Hashable, LayerGraph]],
     display: bool = False,
     node_size: int = 10,
     alphalevel: float = 0.13,
     rectanglex: float = 1,
     rectangley: float = 1,
     background_shape: str = "circle",
-    background_color: str = "rainbow",
+    background_color: Optional[str] = "rainbow",
     networks_color: str = "rainbow",
     labels: bool = False,
     arrowsize: float = 0.5,
     label_position: int = 1,
     verbose: bool = False,
     remove_isolated_nodes: bool = False,
-    ax: Optional[Any] = None,
+    ax: Optional[Axes] = None,
     edge_size: float = 1,
     node_labels: bool = False,
     node_font_size: int = 5,
     scale_by_size: bool = False,
     *,  # Force remaining args to be keyword-only
-    axis: Optional[Any] = None,  # Deprecated: use ax instead
-) -> Any:
+    axis: Optional[Axes] = None,  # Deprecated: use ax instead
+) -> Axes:
     """Core multilayer drawing method.
 
     Draws a diagonal multilayer network visualization where each layer is
@@ -364,7 +369,7 @@ def draw_multilayer_default(
 
 
 def draw_multiedges(
-    network_list: Union[List[nx.Graph], Dict[Any, nx.Graph]],
+    network_list: Union[List[LayerGraph], Dict[Hashable, LayerGraph]],
     multi_edge_tuple: List[Any],  # Can be various tuple types
     input_type: str = "nodes",
     linepoints: str = "-.",
@@ -376,8 +381,8 @@ def draw_multiedges(
     invert: bool = False,
     linmod: str = "both",
     resolution: float = 0.001,
-    ax: Optional[Any] = None,
-) -> Any:
+    ax: Optional[Axes] = None,
+) -> Axes:
     """Draw edges connecting multiple layers.
 
     Draws curved or straight edges that connect nodes across different layers
@@ -619,9 +624,9 @@ def generate_random_networks(number_of_networks: int) -> List[nx.Graph]:
 def supra_adjacency_matrix_plot(
     matrix: np.ndarray,
     display: bool = False,
-    ax: Optional[Any] = None,
+    ax: Optional[Axes] = None,
     cmap: str = "binary",
-) -> Any:
+) -> Axes:
     """Plot a supra-adjacency matrix as a heatmap.
 
     Visualizes the supra-adjacency matrix of a multilayer network, where the
@@ -657,7 +662,7 @@ def supra_adjacency_matrix_plot(
     return ax
 
 
-def onclick(event: Any) -> None:
+def onclick(event: MouseEvent) -> None:
     """Handle mouse click events on plots.
 
     Args:
@@ -675,7 +680,7 @@ def onclick(event: Any) -> None:
 
 
 def hairball_plot(
-    g: Union[nx.Graph, Any],
+    g: LayerGraph[NodeReplica],
     color_list: Optional[Union[List[str], List[int]]] = None,
     display: bool = False,
     node_size: float = 1,
@@ -690,9 +695,9 @@ def hairball_plot(
     labels: Optional[List[str]] = None,
     draw: bool = True,
     label_font_size: int = 2,
-    ax: Optional[Any] = None,
+    ax: Optional[Axes] = None,
     skip_layout: bool = False,
-) -> Optional[Any]:
+) -> Optional[Union[Axes, Tuple[LayerGraph[NodeReplica], List[float], List[str], Dict[Hashable, Any]]]]:
     """Draw a force-directed "hairball" visualization of a network.
 
     Creates a force-directed layout visualization where nodes are colored by
@@ -2274,11 +2279,11 @@ def plot_ego_multilayer(
 
 
 def draw_multilayer_flow(
-    graphs: List[nx.Graph],
+    graphs: List[LayerGraph],
     multilinks: Dict[str, List[Tuple]],
     labels: Optional[List[str]] = None,
     node_activity: Optional[Dict[Any, float]] = None,
-    ax: Optional[Any] = None,
+    ax: Optional[Axes] = None,
     display: bool = True,
     layer_gap: float = 3.0,
     node_size: float = 30,
@@ -2287,8 +2292,8 @@ def draw_multilayer_flow(
     flow_min_width: float = 0.2,
     flow_max_width: float = 4.0,
     aggregate_by: Tuple[str, ...] = ("u", "v", "layer_u", "layer_v"),
-    **kwargs
-) -> Any:
+    **kwargs: Any
+) -> Axes:
     """Draw multilayer network as layered flow visualization (alluvial-style).
 
     Shows each layer as a horizontal band with nodes positioned along the x-axis.

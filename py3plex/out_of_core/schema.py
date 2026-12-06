@@ -1,6 +1,40 @@
 """Canonical column schema for out-of-core edge and node tables."""
 
-from typing import Dict, Tuple
+from typing import Dict, List, Optional, Tuple, TypedDict
+
+
+class ConditionSpec(TypedDict):
+    field: str
+    op: str
+    value: object
+
+
+class OrderSpec(TypedDict, total=False):
+    key: str
+    asc: bool
+
+
+class GroupSpec(TypedDict, total=False):
+    key_fields: List[str]
+    aggregations: Dict[str, str]
+
+
+class CoverageSpec(TypedDict, total=False):
+    mode: str
+    k: Optional[int]
+    p: Optional[float]
+
+
+class QueryPlan(TypedDict, total=False):
+    target: str
+    layer_names: Optional[List[str]]
+    conditions: List[ConditionSpec]
+    compute: List[str]
+    order_by: Optional[OrderSpec]
+    limit_n: Optional[int]
+    groupby: Optional[GroupSpec]
+    coverage: Optional[CoverageSpec]
+    directed: bool
 
 # Canonical edge table schema
 # Required columns and their expected Python types.

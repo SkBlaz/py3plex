@@ -4,12 +4,14 @@ This module provides the execution engine that runs AST queries against
 multilayer networks. It supports temporal queries via the TemporalMultinetView wrapper.
 """
 
+from __future__ import annotations
+
 import copy
 import logging
 import random
 import time
 from functools import partial
-from typing import Any, Dict, List, Optional, Set, Tuple, Union, Callable
+from typing import Any, Dict, List, Optional, Set, Tuple, Union, Callable, TypeVar
 
 try:
     from typing import TYPE_CHECKING
@@ -18,6 +20,7 @@ except ImportError:
 
 import networkx as nx
 import numpy as np
+from py3plex.core.types import GraphProvider, LayerGraph, NodeId, QueryableNetwork
 
 from .ast import (
     Query,
@@ -29,6 +32,7 @@ from .ast import (
     ConditionAtom,
     Comparison,
     SpecialPredicate,
+    PostFilterSpec,
     ComputeItem,
     OrderItem,
     ParamRef,
@@ -42,6 +46,9 @@ from .result import QueryResult
 from .registry import measure_registry
 from .operator_registry import get_operator
 from .context import DSLExecutionContext
+
+_Item = TypeVar("_Item")
+AttributeTable = Dict[str, Dict[object, object]]
 from .provenance import ProvenanceBuilder
 from .errors import (
     DslExecutionError,
@@ -227,7 +234,7 @@ def _create_replicate_network(
 
 
 def _check_algorithm_compatibility(
-    network: Any,
+    network: GraphProvider[NodeId],
     measure_fn: Callable,
     compute_item: Optional['ComputeItem'] = None,
     seed: Optional[int] = None,
@@ -1149,7 +1156,7 @@ def _resolve_param(value: Any, params: Dict[str, Any]) -> Any:
     return value
 
 
-def _build_execution_plan(network: Any, query: Query) -> ExecutionPlan:
+def _build_execution_plan(network: GraphProvider[NodeId], query: Query) -> ExecutionPlan:
     """Build an execution plan for EXPLAIN queries."""
     steps: List[PlanStep] = []
     warnings: List[str] = []
@@ -1159,7 +1166,7 @@ def _build_execution_plan(network: Any, query: Query) -> ExecutionPlan:
     # Get node/edge counts for complexity estimation
     node_count = 0
     edge_count = 0
-    if hasattr(network, "core_network") and network.core_network:
+    if isinstance(network.core_network, nx.Graph) and network.core_network:
         node_count = network.core_network.number_of_nodes()
         edge_count = network.core_network.number_of_edges()
 
@@ -1275,10 +1282,10 @@ def _get_measure_complexity(measure: str, n: int, m: int) -> str:
 
 def _ensure_attribute(
     attr_name: str,
-    attributes: Dict[str, Dict],
-    items: List[Any],
-    network: Any,
-    G: nx.Graph,
+    attributes: AttributeTable,
+    items: List[object],
+    network: GraphProvider[NodeId],
+    G: LayerGraph[NodeId],
     select: SelectStmt,
     auto_compute: bool = True,
 ) -> None:
@@ -1571,7 +1578,7 @@ def _compute_communities_with_uncertainty(
         return output
 
 
-def _get_measure_function(compute_item: ComputeItem, target: str = "nodes") -> Tuple[Callable, Optional[Dict], bool]:
+def _get_measure_function(compute_item: ComputeItem, target: str = "nodes") -> Tuple[Callable[..., object], Optional[Dict[str, object]], bool]:
     """Get the appropriate measure function (exact or approximate).
     
     This is the centralized dispatcher that selects between exact and approximate
@@ -1632,13 +1639,13 @@ def _list_approx_methods(measure_name: str) -> str:
 
 
 def _compute_measure_with_uncertainty(
-    network: Any,
+    network: GraphProvider[NodeId],
     compute_item: ComputeItem,
-    measure_fn: Any,
-    subgraph: nx.Graph,
-    items: List[Any],
+    measure_fn: Callable[..., object],
+    subgraph: LayerGraph[NodeId],
+    items: List[object],
     select: Optional[SelectStmt] = None,
-) -> Dict[Any, Any]:
+) -> object:
     """Compute a measure with optional uncertainty estimation.
     
     This function implements the canonical UQ resolution and validation pipeline:
@@ -2352,7 +2359,7 @@ def _reduce_replicate_results(
 
 
 def _execute_select(
-    network: Any,
+    network: QueryableNetwork[NodeId],
     select: SelectStmt,
     params: Optional[Dict[str, Any]] = None,
     progress: bool = True,
@@ -2373,7 +2380,7 @@ def _execute_select(
     logger = logging.getLogger(__name__)
 
     # Helper function to record timing in either provenance system
-    def _record_timing(stage_name: str, duration_ms: float):
+    def _record_timing(stage_name: str, duration_ms: float) -> None:
         if provenance_record is not None:
             provenance_record.performance[stage_name] = duration_ms
         elif provenance_builder is not None:
@@ -2400,6 +2407,9 @@ def _execute_select(
         return result
 
     G = network.core_network
+    if not isinstance(G, nx.Graph):
+        raise DslExecutionError("SELECT queries require a graph-backed network")
+    items: List[object]
 
     # Multilayer semantic warning: node queries return per-(node, layer)
     # replicas, not physical nodes, unless the caller already made that
@@ -2692,7 +2702,7 @@ def _execute_select(
 
     # Step 4: Compute measures
     stage_start = time.monotonic()
-    attributes: Dict[str, Dict] = {}
+    attributes: AttributeTable = {}
     if select.select_cols or select.rename_map:
         _add_intrinsic_node_attributes(attributes, items, select.target)
 
@@ -2811,7 +2821,7 @@ def _execute_select(
                                 )
                                 for item, value in values.items()
                             }
-                            network.assign_partition(partition)
+                            getattr(network, "assign_partition")(partition)
 
                         attributes[result_name] = values
                 except (UQResolutionError, UQSchemaValidationError):
@@ -3804,9 +3814,9 @@ def _execute_community_bridge(
 
 
 def _execute_select_with_items(
-    network: Any,
+    network: GraphProvider[NodeId],
     select: SelectStmt,
-    items: List[Any],
+    items: List[object],
     params: Optional[Dict[str, Any]] = None,
     progress: bool = False,
 ) -> QueryResult:
@@ -3816,9 +3826,11 @@ def _execute_select_with_items(
     """
     logger = logging.getLogger(__name__)
     G = network.core_network
+    if not isinstance(G, nx.Graph):
+        raise DslExecutionError("SELECT queries require a graph-backed network")
 
     # Compute measures if needed
-    attributes: Dict[str, Dict] = {}
+    attributes: AttributeTable = {}
     if select.select_cols or select.rename_map:
         _add_intrinsic_node_attributes(attributes, items, select.target)
     if select.compute:
@@ -3872,7 +3884,7 @@ def _execute_select_with_items(
 
 
 def _add_intrinsic_node_attributes(
-    attributes: Dict[str, Dict], items: List[Any], target: Target
+    attributes: AttributeTable, items: List[object], target: Target
 ) -> None:
     """Expose node identifiers as query columns before post-processing."""
     if target != Target.NODES:
@@ -4101,12 +4113,12 @@ def _execute_embedding(
 
 def _apply_explanations(
     network: Any,
-    items: List[Any],
-    attributes: Dict[str, Dict],
+    items: List[object],
+    attributes: AttributeTable,
     select: SelectStmt,
     graph: nx.Graph,
-    ranking_items: List[Any],
-) -> Tuple[List[Any], Dict[str, Dict]]:
+    ranking_items: List[object],
+) -> Tuple[List[object], AttributeTable]:
     """Apply explanations to result items.
 
     Args:
@@ -4210,7 +4222,7 @@ def _apply_explanations(
     return items, attributes
 
 
-def _expand_layer_term(name: str, network: Any) -> Set[str]:
+def _expand_layer_term(name: str, network: GraphProvider[NodeId]) -> Set[str]:
     """Expand a single layer term, handling wildcards.
 
     Args:
@@ -4236,7 +4248,7 @@ def _expand_layer_term(name: str, network: Any) -> Set[str]:
 _DEGREE_METRICS = {"degree"}
 
 
-def _resolve_active_layers(select: SelectStmt, network: Any) -> Optional[Set[str]]:
+def _resolve_active_layers(select: Optional[SelectStmt], network: GraphProvider[NodeId]) -> Optional[Set[str]]:
     """Resolve select.layer_set / select.layer_expr to a concrete layer set.
 
     Returns None to mean "all layers" (no restriction). Factors out the
@@ -4253,7 +4265,7 @@ def _resolve_active_layers(select: SelectStmt, network: Any) -> Optional[Set[str
 
 
 def _resolve_measure_layer_scope(
-    network: Any,
+    network: GraphProvider[NodeId],
     select: Optional[SelectStmt],
     metric_name: str,
     kind: Optional[str] = None,
@@ -4310,7 +4322,7 @@ def _resolve_measure_layer_scope(
     return _resolve_active_layers(select, network)
 
 
-def _apply_layer_scope(G: nx.Graph, layer_scope: Optional[Set[str]]) -> nx.Graph:
+def _apply_layer_scope(G: LayerGraph[NodeId], layer_scope: Optional[Set[str]]) -> LayerGraph[NodeId]:
     """Apply a layer scope (from _resolve_measure_layer_scope) to a graph.
 
     None means "no restriction" -- returns G unchanged.
@@ -4326,12 +4338,12 @@ def _apply_layer_scope(G: nx.Graph, layer_scope: Optional[Set[str]]) -> nx.Graph
 
 
 def _resolve_measure_topology(
-    network: Any,
-    G: nx.Graph,
+    network: GraphProvider[NodeId],
+    G: LayerGraph[NodeId],
     select: Optional[SelectStmt],
     metric_name: str,
     kind: Optional[str] = None,
-) -> nx.Graph:
+) -> LayerGraph[NodeId]:
     """Convenience wrapper: resolve a layer scope and apply it to G.
 
     See _resolve_measure_layer_scope for the two-rule design. Used by call
@@ -4345,7 +4357,7 @@ def _resolve_measure_topology(
     return _apply_layer_scope(G, layer_scope)
 
 
-def _evaluate_layer_expr(layer_expr: LayerExpr, network: Any) -> Set[str]:
+def _evaluate_layer_expr(layer_expr: LayerExpr, network: GraphProvider[NodeId]) -> Set[str]:
     """Evaluate a layer expression to get the set of active layers.
 
     Supports:
@@ -4376,8 +4388,8 @@ def _evaluate_layer_expr(layer_expr: LayerExpr, network: Any) -> Set[str]:
 
 
 def _filter_by_layers(
-    items: List[Any], active_layers: Set[str], target: Target
-) -> List[Any]:
+    items: List[_Item], active_layers: Set[str], target: Target
+) -> List[_Item]:
     """Filter items by layer membership.
 
     Args:
@@ -4414,12 +4426,12 @@ def _filter_by_layers(
 
 
 def _filter_by_conditions(
-    items: List[Any],
+    items: List[_Item],
     conditions: ConditionExpr,
-    network: Any,
-    G: nx.Graph,
+    network: GraphProvider[NodeId],
+    G: LayerGraph[NodeId],
     params: Optional[Dict[str, Any]] = None,
-) -> List[Any]:
+) -> List[_Item]:
     """Filter items by WHERE conditions."""
     params = params or {}
     result = []
@@ -4432,10 +4444,10 @@ def _filter_by_conditions(
 
 
 def _evaluate_conditions(
-    item: Any,
+    item: object,
     conditions: ConditionExpr,
-    network: Any,
-    G: nx.Graph,
+    network: GraphProvider[NodeId],
+    G: LayerGraph[NodeId],
     params: Optional[Dict[str, Any]] = None,
 ) -> bool:
     """Evaluate all conditions for an item."""
@@ -4464,10 +4476,10 @@ def _evaluate_conditions(
 
 
 def _evaluate_atom(
-    item: Any,
+    item: object,
     atom: ConditionAtom,
-    network: Any,
-    G: nx.Graph,
+    network: GraphProvider[NodeId],
+    G: LayerGraph[NodeId],
     params: Optional[Dict[str, Any]] = None,
 ) -> bool:
     """Evaluate a single condition atom."""
@@ -4484,10 +4496,10 @@ def _evaluate_atom(
 
 
 def _evaluate_comparison(
-    item: Any,
+    item: object,
     comparison: Comparison,
-    network: Any,
-    G: nx.Graph,
+    network: GraphProvider[NodeId],
+    G: LayerGraph[NodeId],
     params: Optional[Dict[str, Any]] = None,
 ) -> bool:
     """Evaluate a comparison condition."""
@@ -4541,7 +4553,7 @@ def _evaluate_comparison(
 
 
 def _evaluate_special(
-    item: Any, special: SpecialPredicate, network: Any, G: nx.Graph
+    item: object, special: SpecialPredicate, network: GraphProvider[NodeId], G: LayerGraph[NodeId]
 ) -> bool:
     """Evaluate a special predicate."""
     if special.kind == "intralayer":
@@ -4593,7 +4605,7 @@ def _evaluate_special(
     return True
 
 
-def _get_attribute_value(item: Any, attribute: str, network: Any, G: nx.Graph) -> Any:
+def _get_attribute_value(item: object, attribute: str, network: GraphProvider[NodeId], G: LayerGraph[NodeId]) -> object:
     """Get an attribute value from a node or edge.
 
     For nodes (tuples of (node_id, layer)):
@@ -4684,7 +4696,7 @@ def _get_attribute_value(item: Any, attribute: str, network: Any, G: nx.Graph) -
     return None
 
 
-def _get_edge_key(edge: Any) -> Tuple[Any, Any]:
+def _get_edge_key(edge: object) -> object:
     """Get a hashable key for an edge.
 
     Converts edge tuple (u, v, {data}?) to simple (u, v) for use as dict key.
@@ -4694,7 +4706,7 @@ def _get_edge_key(edge: Any) -> Tuple[Any, Any]:
     return edge
 
 
-def _get_item_key(item: Any) -> Any:
+def _get_item_key(item: object) -> object:
     """Extract a hashable key from an item (node or edge).
 
     For edges (tuples with 3+ elements), returns the edge key (source, target).
@@ -4712,7 +4724,7 @@ def _get_item_key(item: Any) -> Any:
     return item
 
 
-def _resolve_selector(value: Any, selector: str) -> float:
+def _resolve_selector(value: object, selector: str) -> float:
     """Resolve a selector path on an uncertainty value.
 
     Supports selectors like:
@@ -4793,13 +4805,13 @@ def _resolve_selector(value: Any, selector: str) -> float:
 
 
 def _top_k_stream(
-    items: List[Any],
-    key_fn: Callable[[Any], float],
+    items: List[_Item],
+    key_fn: Callable[[_Item], float],
     k: int,
     *,
     desc: bool = True,
-    tie_breaker_fn: Optional[Callable[[Any], Any]] = None
-) -> List[Any]:
+    tie_breaker_fn: Optional[Callable[[_Item], object]] = None
+) -> List[_Item]:
     """Select top-k items using streaming algorithm (O(n log k) instead of O(n log n)).
     
     This function efficiently selects the top k items from a list without fully sorting.
@@ -4848,7 +4860,7 @@ def _top_k_stream(
     # Edge case: k >= len(items), just sort and return
     if k >= len(items):
         # Build sort key with tie-breaking
-        def sort_key(item):
+        def sort_key(item: _Item) -> Tuple[float, object]:
             value = key_fn(item)
             tie_breaker = tie_breaker_fn(item) if tie_breaker_fn else item
             # For descending, negate value; for ascending, use as-is
@@ -4865,7 +4877,7 @@ def _top_k_stream(
     #   heap[0] = minimum of k items = worst of the k largest
     # For ascending order (get smallest k): use min-heap with negated values
     #   heap[0] = minimum negated = maximum original = worst of the k smallest
-    heap = []
+    heap: List[Tuple[float, object, int, _Item]] = []
     
     for idx, item in enumerate(items):
         value = key_fn(item)
@@ -4896,7 +4908,7 @@ def _top_k_stream(
     selected = [item for _, _, _, item in heap]
     
     # Sort selected items by their actual values (best to worst)
-    def final_sort_key(item):
+    def final_sort_key(item: _Item) -> Tuple[float, object]:
         value = key_fn(item)
         tie_breaker = tie_breaker_fn(item) if tie_breaker_fn else item
         if desc:
@@ -4908,8 +4920,8 @@ def _top_k_stream(
 
 
 def _apply_ordering(
-    items: List[Any], order_by: List[OrderItem], attributes: Dict[str, Dict]
-) -> List[Any]:
+    items: List[_Item], order_by: List[OrderItem], attributes: AttributeTable
+) -> List[_Item]:
     """Apply ORDER BY to items.
 
     For nodes: Uses computed attributes
@@ -4925,8 +4937,8 @@ def _apply_ordering(
     if not order_by:
         return items
 
-    def sort_key(item):
-        values = []
+    def sort_key(item: _Item) -> Tuple[object, ...]:
+        values: List[object] = []
         for order_item in order_by:
             key = order_item.key
 
@@ -4976,12 +4988,12 @@ def _apply_ordering(
 
 
 def _coverage_bitmask(
-    groups: Dict[Any, List[Any]],
+    groups: Dict[object, List[_Item]],
     select: SelectStmt,
-    network: Any,
-    G: nx.Graph,
+    network: GraphProvider[NodeId],
+    G: LayerGraph[NodeId],
     num_groups: int,
-) -> Set[Any]:
+) -> Set[object]:
     """Apply coverage filtering using bitmask for fast membership testing.
     
     This function uses integer bitmasks instead of sets to efficiently track
@@ -5048,7 +5060,7 @@ def _coverage_bitmask(
     
     # Build bitmask map: identity -> bitmask
     # Each bit represents presence in a group
-    mask_map: Dict[Any, int] = {}
+    mask_map: Dict[object, int] = {}
     
     for group_key, group_items in groups.items():
         group_idx = group_to_index[group_key]
@@ -5098,13 +5110,13 @@ def _coverage_bitmask(
 
 
 def _apply_grouping_and_coverage(
-    items: List[Any],
+    items: List[object],
     select: SelectStmt,
-    network: Any,
-    G: nx.Graph,
-    attributes: Dict[str, Dict],
+    network: GraphProvider[NodeId],
+    G: LayerGraph[NodeId],
+    attributes: AttributeTable,
     progress: bool = False,
-) -> Tuple[List[Any], Optional[Dict[str, Any]]]:
+) -> Tuple[List[object], Optional[Dict[str, object]]]:
     """Apply grouping, per-group operations, and coverage filtering.
 
     This handles:
@@ -5172,7 +5184,7 @@ def _apply_grouping_and_coverage(
     # Build groups
     if progress:
         logger.info(f"  Grouping {len(items)} items by {select.group_by}")
-    groups: Dict[Any, List[Any]] = {}
+    groups: Dict[object, List[object]] = {}
     for item in items:
         group_key = _get_group_key(item, select, network, G)
         if group_key not in groups:
@@ -5211,7 +5223,7 @@ def _apply_grouping_and_coverage(
                 metric_name = key_attr
                 selector = None
             
-            def key_fn(item):
+            def key_fn(item: object) -> float:
                 """Extract comparison value from item."""
                 item_key = _get_item_key(item)
                 if metric_name in attributes:
@@ -5237,7 +5249,7 @@ def _apply_grouping_and_coverage(
                 
                 return float(value) if isinstance(value, (int, float)) else 0.0
             
-            def tie_breaker_fn(item):
+            def tie_breaker_fn(item: object) -> Union[str, Tuple[str, ...]]:
                 """Generate deterministic tie-breaker key."""
                 # For nodes: use (node_id, layer)
                 # For edges: use (src, tgt, src_layer, tgt_layer)
@@ -5339,7 +5351,7 @@ def _apply_grouping_and_coverage(
     return new_items, grouping_metadata
 
 
-def _get_group_key(item: Any, select: SelectStmt, network: Any, G: nx.Graph) -> Any:
+def _get_group_key(item: object, select: SelectStmt, network: GraphProvider[NodeId], G: LayerGraph[NodeId]) -> object:
     """Get the grouping key for an item.
 
     Args:
@@ -5399,8 +5411,8 @@ def _get_group_key(item: Any, select: SelectStmt, network: Any, G: nx.Graph) -> 
 
 
 def _get_coverage_identity(
-    item: Any, select: SelectStmt, network: Any, G: nx.Graph
-) -> Any:
+    item: object, select: SelectStmt, network: GraphProvider[NodeId], G: LayerGraph[NodeId]
+) -> object:
     """Get the coverage identity for an item.
 
     For nodes, the identity is typically the node ID (item[0]).
@@ -5487,8 +5499,8 @@ def _parse_aggregation_expr(expr: str) -> Tuple[str, Optional[str], Optional[flo
 
 
 def _apply_aggregation(
-    values: List[Any], func: str, quantile_p: Optional[float] = None
-) -> Any:
+    values: List[object], func: str, quantile_p: Optional[float] = None
+) -> Union[float, int, Dict[str, object]]:
     """Apply an aggregation function to a list of values.
 
     Args:
@@ -5558,7 +5570,7 @@ def _apply_aggregation(
             )
     
     # Non-UQ path: extract numeric values
-    numeric_values = []
+    numeric_values: List[object] = []
     for v in values:
         if isinstance(v, dict) and "mean" in v:
             # Extract mean value from uncertainty dict (should not reach here if has_uq=True)
@@ -5591,11 +5603,11 @@ def _apply_aggregation(
 
 
 def _apply_post_filters(
-    items: List[Any],
-    post_filters: List[Dict[str, Any]],
-    network: Any,
-    G: nx.Graph,
-) -> List[Any]:
+    items: List[_Item],
+    post_filters: List["PostFilterSpec"],
+    network: GraphProvider[NodeId],
+    G: LayerGraph[NodeId],
+) -> List[_Item]:
 
     """Apply post-filters like has_community(), tail(), sample(), etc.
     
@@ -5688,7 +5700,7 @@ def _apply_post_filters(
     return filtered_items
 
 
-def _safe_eval_expr(expr: str, context: dict) -> bool:
+def _safe_eval_expr(expr: str, context: Dict[str, object]) -> bool:
     """Evaluate a filter expression in the restricted expression language."""
     from py3plex._safe_expression import evaluate_expression
 
@@ -5696,12 +5708,12 @@ def _safe_eval_expr(expr: str, context: dict) -> bool:
 
 
 def _apply_aggregate(
-    items: List[Any],
-    attributes: Dict[str, Dict],
+    items: List[object],
+    attributes: AttributeTable,
     select: SelectStmt,
-    network: Any,
-    G: nx.Graph,
-) -> Tuple[List[Any], Dict[str, Dict]]:
+    network: GraphProvider[NodeId],
+    G: LayerGraph[NodeId],
+) -> Tuple[List[object], AttributeTable]:
     """Apply aggregate operation with support for lambdas and direct attributes.
 
     Similar to summarize but more flexible:
@@ -5721,7 +5733,7 @@ def _apply_aggregate(
     """
     # Build groups if grouping is active
     if select.group_by:
-        groups: Dict[Any, List[Any]] = {}
+        groups: Dict[object, List[object]] = {}
         for item in items:
             group_key = _get_group_key(item, select, network, G)
             if group_key not in groups:
@@ -5733,7 +5745,7 @@ def _apply_aggregate(
 
     # Compute aggregations per group
     agg_items = []
-    agg_attrs: Dict[str, Dict] = {}
+    agg_attrs: AttributeTable = {}
 
     for agg_name in select.aggregate_specs.keys():
         agg_attrs[agg_name] = {}
@@ -5811,12 +5823,12 @@ def _apply_aggregate(
 
 
 def _apply_mutate(
-    items: List[Any],
-    attributes: Dict[str, Dict],
+    items: List[object],
+    attributes: AttributeTable,
     select: SelectStmt,
-    network: Any,
-    G: nx.Graph,
-) -> Dict[str, Dict]:
+    network: GraphProvider[NodeId],
+    G: LayerGraph[NodeId],
+) -> AttributeTable:
     """Apply mutate operation - transform or create new columns row-by-row.
 
     Similar to dplyr::mutate, this operation creates new columns or modifies
@@ -5844,7 +5856,7 @@ def _apply_mutate(
             item_key = _get_item_key(item)
 
             # Build a row dict with all current attributes for this item
-            row = {}
+            row: Dict[str, object] = {}
             for attr_name, attr_dict in attributes.items():
                 if item_key in attr_dict:
                     row[attr_name] = attr_dict[item_key]
@@ -5895,13 +5907,13 @@ def _apply_mutate(
 
 
 def _apply_post_processing(
-    items: List[Any],
-    attributes: Dict[str, Dict],
+    items: List[object],
+    attributes: AttributeTable,
     select: SelectStmt,
-    network: Any,
-    G: nx.Graph,
+    network: GraphProvider[NodeId],
+    G: LayerGraph[NodeId],
     progress: bool = False,
-) -> Tuple[List[Any], Dict[str, Dict]]:
+) -> Tuple[List[object], AttributeTable]:
     """Apply post-processing operations to query results.
 
     Handles: aggregate, summarize, mutate, rank_by, zscore, distinct, rename, select, drop.
@@ -5988,12 +6000,12 @@ def _apply_post_processing(
 
 
 def _apply_summarize(
-    items: List[Any],
-    attributes: Dict[str, Dict],
+    items: List[object],
+    attributes: AttributeTable,
     select: SelectStmt,
-    network: Any,
-    G: nx.Graph,
-) -> Tuple[List[Any], Dict[str, Dict]]:
+    network: GraphProvider[NodeId],
+    G: LayerGraph[NodeId],
+) -> Tuple[List[object], AttributeTable]:
     """Apply summarize operation - aggregate over groups.
 
     Args:
@@ -6008,7 +6020,7 @@ def _apply_summarize(
     """
     # Build groups if grouping is active
     if select.group_by:
-        groups: Dict[Any, List[Any]] = {}
+        groups: Dict[object, List[object]] = {}
         for item in items:
             group_key = _get_group_key(item, select, network, G)
             if group_key not in groups:
@@ -6020,7 +6032,7 @@ def _apply_summarize(
 
     # Compute aggregations per group
     summary_items = []
-    summary_attrs: Dict[str, Dict] = {}
+    summary_attrs: AttributeTable = {}
 
     for agg_name, agg_expr in select.summarize_aggs.items():
         summary_attrs[agg_name] = {}
@@ -6087,12 +6099,12 @@ def _apply_summarize(
 
 
 def _apply_rank_by(
-    items: List[Any],
-    attributes: Dict[str, Dict],
+    items: List[object],
+    attributes: AttributeTable,
     select: SelectStmt,
-    network: Any,
-    G: nx.Graph,
-) -> Dict[str, Dict]:
+    network: GraphProvider[NodeId],
+    G: LayerGraph[NodeId],
+) -> AttributeTable:
     """Apply rank_by operation - add rank columns.
 
     Args:
@@ -6109,7 +6121,7 @@ def _apply_rank_by(
 
     # Build groups if grouping is active
     if select.group_by:
-        groups: Dict[Any, List[Any]] = {}
+        groups: Dict[object, List[object]] = {}
         for item in items:
             group_key = _get_group_key(item, select, network, G)
             if group_key not in groups:
@@ -6149,12 +6161,12 @@ def _apply_rank_by(
 
 
 def _apply_zscore(
-    items: List[Any],
-    attributes: Dict[str, Dict],
+    items: List[object],
+    attributes: AttributeTable,
     select: SelectStmt,
-    network: Any,
-    G: nx.Graph,
-) -> Dict[str, Dict]:
+    network: GraphProvider[NodeId],
+    G: LayerGraph[NodeId],
+) -> AttributeTable:
     """Apply zscore operation - compute z-scores within groups.
 
     Args:
@@ -6171,7 +6183,7 @@ def _apply_zscore(
 
     # Build groups if grouping is active
     if select.group_by:
-        groups: Dict[Any, List[Any]] = {}
+        groups: Dict[object, List[object]] = {}
         for item in items:
             group_key = _get_group_key(item, select, network, G)
             if group_key not in groups:
@@ -6224,10 +6236,10 @@ def _apply_zscore(
 
 
 def _apply_distinct(
-    items: List[Any],
-    attributes: Dict[str, Dict],
+    items: List[_Item],
+    attributes: AttributeTable,
     select: SelectStmt,
-) -> List[Any]:
+) -> List[_Item]:
     """Apply distinct operation - deduplicate rows.
 
     Args:
@@ -6273,9 +6285,9 @@ def _apply_distinct(
 
 
 def _apply_select(
-    attributes: Dict[str, Dict],
+    attributes: AttributeTable,
     columns: List[str],
-) -> Dict[str, Dict]:
+) -> AttributeTable:
     """Apply select operation - keep only specified columns.
 
     Args:
@@ -6293,9 +6305,9 @@ def _apply_select(
 
 
 def _apply_drop(
-    attributes: Dict[str, Dict],
+    attributes: AttributeTable,
     columns: List[str],
-) -> Dict[str, Dict]:
+) -> AttributeTable:
     """Apply drop operation - remove specified columns.
 
     Args:
@@ -6309,9 +6321,9 @@ def _apply_drop(
 
 
 def _apply_rename(
-    attributes: Dict[str, Dict],
+    attributes: AttributeTable,
     rename_map: Dict[str, str],
-) -> Dict[str, Dict]:
+) -> AttributeTable:
     """Apply rename operation - rename columns.
 
     Args:

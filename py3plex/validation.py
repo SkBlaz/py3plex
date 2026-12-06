@@ -5,7 +5,8 @@ early and provide clear, actionable error messages to users.
 """
 
 import os
-from typing import List, Optional, Set
+from typing import Callable, List, Optional, Set
+from py3plex.core.types import FunctionContractFactory, _Function
 
 import pandas as pd
 
@@ -14,24 +15,31 @@ from py3plex.logging_config import get_logger
 
 # Optional formal verification support
 try:
-    from icontract import ensure, require
+    from icontract import ensure as _icontract_ensure, require as _icontract_require
 
     ICONTRACT_AVAILABLE = True
 except ImportError:
     # Create no-op decorators when icontract is not available
-    def require(*args, **kwargs):
-        def decorator(func):
+    def _require(*args: object, **kwargs: object) -> Callable[[_Function], _Function]:
+        def decorator(func: _Function) -> _Function:
             return func
 
         return decorator
 
-    def ensure(*args, **kwargs):
-        def decorator(func):
+    def _ensure(*args: object, **kwargs: object) -> Callable[[_Function], _Function]:
+        def decorator(func: _Function) -> _Function:
             return func
 
         return decorator
 
     ICONTRACT_AVAILABLE = False
+
+if ICONTRACT_AVAILABLE:
+    require: FunctionContractFactory = _icontract_require
+    ensure: FunctionContractFactory = _icontract_ensure
+else:
+    require = _require
+    ensure = _ensure
 
 logger = get_logger(__name__)
 

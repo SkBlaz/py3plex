@@ -168,7 +168,7 @@ def benchmark_node_classification(
     return rdict
 
 
-def main():
+def main() -> int:
     from gensim.models import KeyedVectors
 
     parser = ArgumentParser(

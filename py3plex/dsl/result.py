@@ -5,11 +5,21 @@ and includes metadata about the query execution.
 """
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Generic, Iterator, List, Optional, Set, TypeVar, Union, Tuple
 import json
 
 if TYPE_CHECKING:
+    from typing_extensions import TypeVar as TypeVarWithDefault
+    import pandas as pd
     import numpy as np
+    from py3plex.core.types import LayerGraph, NodeId
+    from py3plex._numeric_types import NumericArray
+    _Item = TypeVarWithDefault("_Item", default=object)
+else:
+    _Item = TypeVar("_Item")
+
+
+AttributeColumns = Dict[str, Union[List[object], Dict[Any, object]]]
 
 
 # Tolerance for matching quantile keys when finding CI bounds
@@ -23,7 +33,7 @@ _EXPLANATION_ATTRS = {
 }
 
 
-def _copy_complete_graph(graph: Any) -> Any:
+def _copy_complete_graph(graph: "LayerGraph[NodeId]") -> "LayerGraph[NodeId]":
     """Copy standard NetworkX storage in the same order as ``Graph.copy``.
 
     Attribute dictionaries are shallow copies, matching NetworkX. Subclasses
@@ -64,10 +74,13 @@ def _copy_complete_graph(graph: Any) -> Any:
     return result
 
 
-def _json_safe(value: Any) -> Any:
+JsonValue = Union[None, bool, int, float, str, List["JsonValue"], Dict[str, "JsonValue"]]
+
+
+def _json_safe(value: object) -> JsonValue:
     """Convert common scientific Python values to JSON-compatible values."""
     if isinstance(value, dict):
-        converted = {}
+        converted: Dict[str, JsonValue] = {}
         for key, item in value.items():
             json_key = key if isinstance(key, str) else json.dumps(
                 _json_safe(key), separators=(",", ":")
@@ -95,11 +108,11 @@ def _json_safe(value: Any) -> Any:
 
 
 def _expand_embeddings_into_df(
-    df: Any,
-    embeddings: Dict[str, Any],
-    items: List[Any],
+    df: "pd.DataFrame",
+    embeddings: Dict[str, "NumericArray"],
+    items: List[object],
     prefix: str,
-) -> Any:
+) -> "pd.DataFrame":
     """Expand an embedding matrix into per-dimension columns in *df*.
 
     Args:
@@ -133,7 +146,9 @@ def _expand_embeddings_into_df(
     return pd.concat([df, emb_df], axis=1)
 
 
-def _expand_explanation_value(attr_name: str, value: Any) -> Dict[str, Any]:
+def _expand_explanation_value(
+    attr_name: str, value: object
+) -> Dict[str, Union[None, bool, int, float, str]]:
     """Expand an explanation value for pandas DataFrame.
 
     For simple values (int, float, str, None), returns as-is.
@@ -168,8 +183,8 @@ def _expand_explanation_value(attr_name: str, value: Any) -> Dict[str, Any]:
 
 
 def _expand_uncertainty_value(
-    attr_name: str, value: Any, ci_level: float = 0.95, expand_samples: bool = False
-) -> Dict[str, Any]:
+    attr_name: str, value: object, ci_level: float = 0.95, expand_samples: bool = False
+) -> Dict[str, object]:
     """Expand an uncertainty value into multiple columns.
 
     Args:
@@ -183,7 +198,7 @@ def _expand_uncertainty_value(
     """
     import json
     
-    result = {}
+    result: Dict[str, object] = {}
 
     # Always include the point estimate
     if isinstance(value, dict) and "mean" in value:
@@ -262,7 +277,7 @@ def _expand_uncertainty_value(
     return result
 
 
-class QueryResult:
+class QueryResult(Generic[_Item]):
     """Rich result object from DSL query execution.
 
     Provides access to query results with multiple export formats and
@@ -280,11 +295,11 @@ class QueryResult:
     def __init__(
         self,
         target: str,
-        items: List[Any],
+        items: List[_Item],
         attributes: Optional[Dict[str, Union[List[Any], Dict[Any, Any]]]] = None,
         meta: Optional[Dict[str, Any]] = None,
-        computed_metrics: Optional[set] = None,
-    ):
+        computed_metrics: Optional[Set[str]] = None,
+    ) -> None:
         """Initialize QueryResult.
 
         Args:
@@ -296,7 +311,7 @@ class QueryResult:
         """
         self.target = target
         self.items = items
-        self.attributes = attributes or {}
+        self.attributes: AttributeColumns = attributes or {}
         self.meta = meta or {}
         self.computed_metrics = computed_metrics or set()
         self.sensitivity_result = (
@@ -435,14 +450,14 @@ class QueryResult:
         _export_bundle(self, path, compress=compress, include_results=include_results)
 
     @property
-    def nodes(self) -> List[Any]:
+    def nodes(self) -> List[_Item]:
         """Get nodes (raises if target is not 'nodes')."""
         if self.target != "nodes":
             raise ValueError(f"Cannot access nodes - target is '{self.target}'")
         return self.items
 
     @property
-    def edges(self) -> List[Any]:
+    def edges(self) -> List[_Item]:
         """Get edges (raises if target is not 'edges')."""
         if self.target != "edges":
             raise ValueError(f"Cannot access edges - target is '{self.target}'")
@@ -457,7 +472,7 @@ class QueryResult:
         """Return number of items."""
         return len(self.items)
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[_Item]:
         """Iterate over items."""
         return iter(self.items)
 
@@ -619,7 +634,7 @@ class QueryResult:
         expand_samples: bool = False,
         expand_embeddings: bool = False,
         embedding_prefix: str = "emb_",
-    ):
+    ) -> "pd.DataFrame":
         """Export results to pandas DataFrame.
 
         For node queries: returns ``id`` column plus computed attribute columns.
@@ -687,7 +702,7 @@ class QueryResult:
             # Build community dataframe
             rows = []
             for comm_id in self.items:
-                row = {"community_id": comm_id}
+                row: Dict[str, object] = {"community_id": comm_id}
 
                 # Add computed attributes
                 for attr_name, values in self.attributes.items():
@@ -760,6 +775,7 @@ class QueryResult:
             # Build edge dataframe with standard columns
             rows = []
             for edge in self.items:
+                edge_keys: Tuple[object, ...]
                 if isinstance(edge, tuple) and len(edge) >= 2:
                     if (
                         len(edge) == 4
@@ -881,9 +897,9 @@ class QueryResult:
 
                 # Extract node info - nodes are (node_id, layer) tuples
                 if aggregate_keys:
-                    values = node_item if len(aggregate_keys) > 1 else (node_item,)
+                    group_values = node_item if len(aggregate_keys) > 1 else (node_item,)
                     if include_grouping:
-                        row.update(zip(aggregate_keys, values))
+                        row.update(zip(aggregate_keys, group_values))
                 elif isinstance(node_item, tuple) and len(node_item) >= 2:
                     row["id"] = node_item[0]
                     row["layer"] = node_item[1]
@@ -1263,7 +1279,7 @@ class QueryResult:
             raise ValueError("replica_nodes() is only available for node results.")
         return list(self.items)
 
-    def physical_nodes(self) -> List[Any]:
+    def physical_nodes(self) -> List[object]:
         """Return unique physical nodes for node results."""
         if self.target != "nodes":
             raise ValueError("physical_nodes() is only available for node results.")

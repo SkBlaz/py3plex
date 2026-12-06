@@ -1,6 +1,13 @@
 """Color utilities for py3plex visualization."""
 
-from typing import Dict, List
+from typing import List, TypedDict
+
+
+class ColorGradient(TypedDict):
+    hex: List[str]
+    r: List[int]
+    g: List[int]
+    b: List[int]
 
 colors_default = [
     "red",
@@ -188,7 +195,7 @@ def RGB_to_hex(RGB: List[int]) -> str:
     return "#" + "".join([f"0{v:x}" if v < 16 else f"{v:x}" for v in RGB])
 
 
-def color_dict(gradient: List[List[int]]) -> Dict[str, List]:
+def color_dict(gradient: List[List[int]]) -> ColorGradient:
     """Takes in a list of RGB sub-lists and returns dictionary of
     colors in RGB and hex form for use in a graphing function
     defined later on.
@@ -209,7 +216,7 @@ def color_dict(gradient: List[List[int]]) -> Dict[str, List]:
 
 def linear_gradient(
     start_hex: str, finish_hex: str = "#FFFFFF", n: int = 10
-) -> Dict[str, List]:
+) -> ColorGradient:
     """Returns a gradient list of (n) colors between two hex colors.
 
     Args:

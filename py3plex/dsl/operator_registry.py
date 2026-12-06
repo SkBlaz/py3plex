@@ -6,7 +6,9 @@ measure registry to support arbitrary operators.
 """
 
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional, TypeVar, Union, overload
+
+OperatorFunction = TypeVar("OperatorFunction", bound=Callable[..., Any])
 
 
 @dataclass
@@ -33,7 +35,7 @@ class OperatorRegistry:
     argument, followed by any keyword arguments from the DSL.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._operators: Dict[str, DSLOperator] = {}
 
     def register(
@@ -120,13 +122,33 @@ class OperatorRegistry:
 operator_registry = OperatorRegistry()
 
 
+@overload
+def register_operator(
+    name: str,
+    func: None = None,
+    description: Optional[str] = None,
+    category: Optional[str] = None,
+    overwrite: bool = False,
+) -> Callable[[OperatorFunction], OperatorFunction]: ...
+
+
+@overload
+def register_operator(
+    name: str,
+    func: OperatorFunction,
+    description: Optional[str] = None,
+    category: Optional[str] = None,
+    overwrite: bool = False,
+) -> OperatorFunction: ...
+
+
 def register_operator(
     name: str,
     func: Optional[Callable[..., Any]] = None,
     description: Optional[str] = None,
     category: Optional[str] = None,
     overwrite: bool = False,
-) -> Callable[..., Any]:
+) -> Union[Callable[[OperatorFunction], OperatorFunction], Callable[..., Any]]:
     """Register a DSL operator with the global registry.
 
     This is a convenience function that delegates to operator_registry.register().
@@ -140,7 +162,7 @@ def register_operator(
     """
     if func is None:
         # Decorator usage: @register_operator("name")
-        def _decorator(f: Callable[..., Any]) -> Callable[..., Any]:
+        def _decorator(f: OperatorFunction) -> OperatorFunction:
             operator_registry.register(name, f, description, category, overwrite)
             return f
 

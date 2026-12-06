@@ -7,7 +7,8 @@ Provides bidirectional conversion between MultiLayerGraph and popular graph libr
 - graph-tool (using property maps)
 """
 
-from typing import Any, Dict, Literal
+from typing import Any, Callable, Dict, Literal
+from py3plex.core.types import FunctionContractFactory, _Function
 
 from py3plex.exceptions import ConversionError
 
@@ -15,24 +16,31 @@ from .schema import Edge, Layer, MultiLayerGraph, Node
 
 # Optional formal verification support
 try:
-    from icontract import ensure, require
+    from icontract import ensure as _icontract_ensure, require as _icontract_require
 
     ICONTRACT_AVAILABLE = True
 except ImportError:
     # Create no-op decorators when icontract is not available
-    def require(*args, **kwargs):
-        def decorator(func):
+    def _require(*args: object, **kwargs: object) -> Callable[[_Function], _Function]:
+        def decorator(func: _Function) -> _Function:
             return func
 
         return decorator
 
-    def ensure(*args, **kwargs):
-        def decorator(func):
+    def _ensure(*args: object, **kwargs: object) -> Callable[[_Function], _Function]:
+        def decorator(func: _Function) -> _Function:
             return func
 
         return decorator
 
     ICONTRACT_AVAILABLE = False
+
+if ICONTRACT_AVAILABLE:
+    require: FunctionContractFactory = _icontract_require
+    ensure: FunctionContractFactory = _icontract_ensure
+else:
+    require = _require
+    ensure = _ensure
 
 # Type hints for projection modes
 ProjectionMode = Literal["union", "intersection", "multiplex"]

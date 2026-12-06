@@ -1,7 +1,16 @@
 # bayesian distance tests
+from __future__ import annotations
+
+from typing import List, Optional, Sequence, Tuple, TYPE_CHECKING, Union
 
 import numpy as np
 import numpy.matlib
+from py3plex._numeric_types import FloatArray, RealArray, Score
+
+if TYPE_CHECKING:
+    from matplotlib.figure import Figure
+
+ProbabilityTriplet = Tuple[Score, Score, Score]
 
 from ...logging_config import get_logger
 
@@ -10,7 +19,9 @@ logger = get_logger(__name__)
 LEFT, ROPE, RIGHT = range(3)
 
 
-def correlated_ttest_MC(x, rope, runs=1, nsamples=50000):
+def correlated_ttest_MC(
+    x: RealArray, rope: float, runs: int = 1, nsamples: int = 50000
+) -> Union[ProbabilityTriplet, RealArray]:
     """
     See correlated_ttest module for explanations
     """
@@ -19,17 +30,24 @@ def correlated_ttest_MC(x, rope, runs=1, nsamples=50000):
     diff = x
     n = len(diff)
     nfolds = n / runs
-    x = np.mean(diff)
+    mean: Score = np.mean(diff)
     # Nadeau's and Bengio's corrected variance
-    var = np.var(diff, ddof=1) * (1 / n + 1 / (nfolds - 1))
+    var: Score = np.var(diff, ddof=1) * (1 / n + 1 / (nfolds - 1))
     if var == 0:
-        return int(x < -rope), int(-rope <= x <= rope), int(rope < x)
+        return int(mean < -rope), int(-rope <= mean <= rope), int(rope < mean)
 
-    return x + np.sqrt(var) * np.random.standard_t(n - 1, nsamples)
+    samples: RealArray = mean + np.sqrt(var) * np.random.standard_t(n - 1, nsamples)
+    return samples
 
 
 # Correlated t-test
-def correlated_ttest(x, rope, runs=1, verbose=False, names=("C1", "C2")):
+def correlated_ttest(
+    x: RealArray,
+    rope: float,
+    runs: int = 1,
+    verbose: bool = False,
+    names: Sequence[str] = ("C1", "C2"),
+) -> ProbabilityTriplet:
     import scipy.stats as stats
 
     """
@@ -64,13 +82,13 @@ def correlated_ttest(x, rope, runs=1, verbose=False, names=("C1", "C2")):
     diff = x
     n = len(diff)
     nfolds = n / runs
-    x = np.mean(diff)
+    mean: Score = np.mean(diff)
     # Nadeau's and Bengio's corrected variance
-    var = np.var(diff, ddof=1) * (1 / n + 1 / (nfolds - 1))
+    var: Score = np.var(diff, ddof=1) * (1 / n + 1 / (nfolds - 1))
     if var == 0:
-        return int(x < -rope), int(-rope <= x <= rope), int(rope < x)
-    pr = 1 - stats.t.cdf(rope, n - 1, x, np.sqrt(var))
-    pl = stats.t.cdf(-rope, n - 1, x, np.sqrt(var))
+        return int(mean < -rope), int(-rope <= mean <= rope), int(rope < mean)
+    pr = 1 - stats.t.cdf(rope, n - 1, mean, np.sqrt(var))
+    pl = stats.t.cdf(-rope, n - 1, mean, np.sqrt(var))
     pe = 1 - pl - pr
     if verbose:
         logger.info(
@@ -87,7 +105,13 @@ def correlated_ttest(x, rope, runs=1, verbose=False, names=("C1", "C2")):
 
 
 # SIGN TEST
-def signtest_MC(x, rope, prior_strength=1, prior_place=ROPE, nsamples=50000):
+def signtest_MC(
+    x: RealArray,
+    rope: float,
+    prior_strength: float = 1,
+    prior_place: int = ROPE,
+    nsamples: int = 50000,
+) -> FloatArray:
     """
     Args:
         x (array): a vector of differences or a 2d array with pairs of scores.
@@ -120,14 +144,14 @@ def signtest_MC(x, rope, prior_strength=1, prior_place=ROPE, nsamples=50000):
 
 
 def signtest(
-    x,
-    rope,
-    prior_strength=1,
-    prior_place=ROPE,
-    nsamples=50000,
-    verbose=False,
-    names=("C1", "C2"),
-):
+    x: RealArray,
+    rope: float,
+    prior_strength: float = 1,
+    prior_place: int = ROPE,
+    nsamples: int = 50000,
+    verbose: bool = False,
+    names: Sequence[str] = ("C1", "C2"),
+) -> ProbabilityTriplet:
     """
     Args:
         x (array): a vector of differences or a 2d array with pairs of scores.
@@ -161,7 +185,7 @@ def signtest(
 
 
 # SIGNEDRANK
-def heaviside(X):
+def heaviside(X: RealArray) -> FloatArray:
     """Compute the Heaviside step function.
 
     The Heaviside function returns 1 for positive values, 0.5 for zero, and 0 for
@@ -186,7 +210,13 @@ def heaviside(X):
     return Y  # 1 * (x > 0)
 
 
-def signrank_MC(x, rope, prior_strength=0.6, prior_place=ROPE, nsamples=50000):
+def signrank_MC(
+    x: RealArray,
+    rope: float,
+    prior_strength: float = 0.6,
+    prior_place: int = ROPE,
+    nsamples: int = 50000,
+) -> FloatArray:
     """
     Args:
         x (array): a vector of differences or a 2d array with pairs of scores.
@@ -203,6 +233,7 @@ def signrank_MC(x, rope, prior_strength=0.6, prior_place=ROPE, nsamples=50000):
     if x.ndim == 2:
         zm = x[:, 1] - x[:, 0]
     nm = len(zm)
+    z0: List[Score]
     if prior_place == ROPE:
         z0 = [0]
     if prior_place == LEFT:
@@ -230,14 +261,14 @@ def signrank_MC(x, rope, prior_strength=0.6, prior_place=ROPE, nsamples=50000):
 
 
 def signrank(
-    x,
-    rope,
-    prior_strength=0.6,
-    prior_place=ROPE,
-    nsamples=50000,
-    verbose=False,
-    names=("C1", "C2"),
-):
+    x: RealArray,
+    rope: float,
+    prior_strength: float = 0.6,
+    prior_place: int = ROPE,
+    nsamples: int = 50000,
+    verbose: bool = False,
+    names: Sequence[str] = ("C1", "C2"),
+) -> ProbabilityTriplet:
     """
     Args:
         x (array): a vector of differences or a 2d array with pairs of scores.
@@ -271,17 +302,17 @@ def signrank(
 
 
 def hierarchical(
-    diff,
-    rope,
-    rho,
-    upperAlpha=2,
-    lowerAlpha=1,
-    lowerBeta=0.01,
-    upperBeta=0.1,
-    std_upper_bound=1000,
-    verbose=False,
-    names=("C1", "C2"),
-):
+    diff: RealArray,
+    rope: float,
+    rho: float,
+    upperAlpha: float = 2,
+    lowerAlpha: float = 1,
+    lowerBeta: float = 0.01,
+    upperBeta: float = 0.1,
+    std_upper_bound: float = 1000,
+    verbose: bool = False,
+    names: Sequence[str] = ("C1", "C2"),
+) -> ProbabilityTriplet:
     """Perform hierarchical Bayesian test for comparing algorithms across multiple datasets.
 
     This test accounts for the hierarchical structure of the data (multiple datasets,
@@ -352,16 +383,16 @@ def hierarchical(
 
 
 def hierarchical_MC(
-    diff,
-    rope,
-    rho,
-    upperAlpha=2,
-    lowerAlpha=1,
-    lowerBeta=0.01,
-    upperBeta=0.1,
-    std_upper_bound=1000,
-    names=("C1", "C2"),
-):
+    diff: RealArray,
+    rope: Score,
+    rho: float,
+    upperAlpha: float = 2,
+    lowerAlpha: float = 1,
+    lowerBeta: float = 0.01,
+    upperBeta: float = 0.1,
+    std_upper_bound: float = 1000,
+    names: Sequence[str] = ("C1", "C2"),
+) -> FloatArray:
     """Monte Carlo sampling for hierarchical Bayesian test.
 
     Generates Monte Carlo samples from the posterior distribution for hierarchical
@@ -615,7 +646,11 @@ def hierarchical_MC(
     return samples
 
 
-def plot_posterior(samples, names=("C1", "C2"), proba_triplet=None):
+def plot_posterior(
+    samples: RealArray,
+    names: Sequence[str] = ("C1", "C2"),
+    proba_triplet: Optional[Union[Sequence[Score], RealArray]] = None,
+) -> Figure:
     """
     Args:
         x (array): a vector of differences or a 2d array with pairs of scores.
@@ -627,17 +662,24 @@ def plot_posterior(samples, names=("C1", "C2"), proba_triplet=None):
     return plot_simplex(samples, names, proba_triplet)
 
 
-def plot_simplex(points, names=("C1", "C2"), proba_triplet=None):
+def plot_simplex(
+    points: RealArray,
+    names: Sequence[str] = ("C1", "C2"),
+    proba_triplet: Optional[Union[Sequence[Score], RealArray]] = None,
+) -> Figure:
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
     from matplotlib.pylab import rcParams
 
-    def _project(points):
+    def _project(points: RealArray) -> RealArray:
         from math import cos, pi, sin, sqrt
 
+        p1: RealArray
+        p2: RealArray
+        p3: RealArray
         p1, p2, p3 = points.T / sqrt(3)
-        x = (p2 - p1) * cos(pi / 6) + 0.5
-        y = p3 - (p1 + p2) * sin(pi / 6) + 1 / (2 * sqrt(3))
+        x: RealArray = (p2 - p1) * cos(pi / 6) + 0.5
+        y: RealArray = p3 - (p1 + p2) * sin(pi / 6) + 1 / (2 * sqrt(3))
         return np.vstack((x, y)).T
 
     vert0 = _project(

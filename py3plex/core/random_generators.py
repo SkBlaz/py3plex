@@ -1,33 +1,41 @@
 # a class for random graph generation
 import random
 from dataclasses import dataclass
-from typing import Any, List, Optional, Tuple
+from typing import Any, Callable, List, Optional, Tuple
 
 import networkx as nx
 import numpy as np
 
 from .multinet import itertools, multi_layer_network
+from .types import FunctionContractFactory, _Function
 
 # Optional formal verification support
 try:
-    from icontract import ensure, require
+    from icontract import ensure as _icontract_ensure, require as _icontract_require
 
     ICONTRACT_AVAILABLE = True
 except ImportError:
     # Create no-op decorators when icontract is not available
-    def require(*args, **kwargs):
-        def decorator(func):
+    def _require(*args: object, **kwargs: object) -> Callable[[_Function], _Function]:
+        def decorator(func: _Function) -> _Function:
             return func
 
         return decorator
 
-    def ensure(*args, **kwargs):
-        def decorator(func):
+    def _ensure(*args: object, **kwargs: object) -> Callable[[_Function], _Function]:
+        def decorator(func: _Function) -> _Function:
             return func
 
         return decorator
 
     ICONTRACT_AVAILABLE = False
+
+if ICONTRACT_AVAILABLE:
+    require: FunctionContractFactory = _icontract_require
+    ensure: FunctionContractFactory = _icontract_ensure
+else:
+    require = _require
+    ensure = _ensure
 
 
 @dataclass

@@ -28,13 +28,59 @@ Date: 2025
 """
 
 from collections import defaultdict
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, Hashable, Iterable, List, Mapping, Optional, Sequence, Set, Tuple, Union
 
 import networkx as nx
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse import identity
 from scipy.sparse.linalg import eigs
+from py3plex._numeric_types import FloatArray, Score, RealArray, InexactArray, NumericArray, BoolArray
+
+if TYPE_CHECKING:
+    from numpy.typing import NDArray
+    from typing_extensions import TypeAlias, TypeIs
+    from py3plex.core.multinet import multi_layer_network
+else:
+    from py3plex.core.multinet import multi_layer_network
+
+
+NodeLayer = Tuple[Hashable, Hashable]
+ReplicaScores = Dict[NodeLayer, Score]
+NodeScores = Dict[Hashable, Score]
+EdgeScores = Dict[Tuple[NodeLayer, NodeLayer], Score]
+CentralityResults = Dict[str, Union[NodeScores, ReplicaScores, EdgeScores, Dict[str, ReplicaScores]]]
+FlatCentralities = Mapping[NodeLayer, Score]
+LayerCentralities = Mapping[Hashable, Mapping[Hashable, Score]]
+
+
+def _ordered_identifiers(values: Iterable[Hashable]) -> List[Hashable]:
+    """Sort comparable IDs, otherwise retain their first-occurrence order."""
+    identifiers = list(dict.fromkeys(values))
+    try:
+        return sorted(identifiers)  # type: ignore[type-var]
+    except TypeError:
+        return identifiers
+
+
+def _is_flat_centralities(
+    values: Union[FlatCentralities, LayerCentralities],
+) -> "TypeIs[FlatCentralities]":
+    """Distinguish score values from nested maps, including tuple layer IDs."""
+    return not isinstance(next(iter(values.values())), Mapping)
+
+
+def _absolute_score(value: Score) -> Score:
+    if isinstance(value, np.floating):
+        return abs(value)
+    if isinstance(value, np.integer):
+        return abs(value)
+    return abs(value)
+
+if TYPE_CHECKING:
+    IndexGraph: TypeAlias = "nx.Graph[int, Dict[str, Score], Dict[str, Score]]"
+else:
+    IndexGraph = nx.Graph
 
 # Import supra matrix function centralities
 from py3plex.algorithms.multilayer_algorithms.supra_matrix_function_centrality import (
@@ -70,7 +116,7 @@ class MultilayerCentrality:
     degree-based, eigenvector-based, and path-based measures.
     """
 
-    def __init__(self, network: Any) -> None:
+    def __init__(self, network: "multi_layer_network[NodeLayer]") -> None:
         """
         Initialize the centrality calculator.
 
@@ -79,12 +125,12 @@ class MultilayerCentrality:
         """
         self.network = network
         self._supra_matrix = None
-        self._layer_matrices: Optional[Dict[str, np.ndarray]] = None
-        self._node_layer_mapping: Optional[Dict[Any, int]] = None
-        self._reverse_node_layer_mapping: Optional[Dict[int, Any]] = None
-        self._nodes: Optional[List[str]] = None
-        self._layers: Optional[List[str]] = None
-        self._node_to_idx: Optional[Dict[str, int]] = None
+        self._layer_matrices: Optional[Dict[Hashable, FloatArray]] = None
+        self._node_layer_mapping: Optional[Dict[NodeLayer, int]] = None
+        self._reverse_node_layer_mapping: Optional[Dict[int, NodeLayer]] = None
+        self._nodes: Optional[List[Hashable]] = None
+        self._layers: Optional[List[Hashable]] = None
+        self._node_to_idx: Optional[Dict[Hashable, int]] = None
 
     def _get_supra_adjacency_matrix(self) -> Any:
         """Get the supra-adjacency matrix."""
@@ -92,21 +138,21 @@ class MultilayerCentrality:
             self._supra_matrix = self.network.get_supra_adjacency_matrix()
         return self._supra_matrix
 
-    def _get_layer_matrices(self) -> Dict[str, np.ndarray]:
+    def _get_layer_matrices(self) -> Dict[Hashable, FloatArray]:
         """Extract individual layer adjacency matrices."""
         if self._layer_matrices is None:
             self._layer_matrices = {}
-            layers = set()
-            nodes = set()
+            layers: Dict[Hashable, None] = {}
+            nodes: Dict[Hashable, None] = {}
 
             # Get all unique layers and nodes
             for node in self.network.get_nodes():
                 node_id, layer = node
-                layers.add(layer)
-                nodes.add(node_id)
+                layers[layer] = None
+                nodes[node_id] = None
 
-            sorted_layers = sorted(layers)
-            sorted_nodes = sorted(nodes)
+            sorted_layers = _ordered_identifiers(layers)
+            sorted_nodes = _ordered_identifiers(nodes)
 
             # Create mapping from node to index
             node_to_idx = {node: i for i, node in enumerate(sorted_nodes)}
@@ -120,7 +166,7 @@ class MultilayerCentrality:
                     (n1, l1), (n2, l2) = edge[0], edge[1]
                     if l1 == layer and l2 == layer:  # Intralayer edge
                         i, j = node_to_idx[n1], node_to_idx[n2]
-                        weight = edge[2].get("weight", 1) if len(edge) > 2 else 1
+                        weight = edge[-1].get("weight", 1)
                         matrix[i, j] = weight
                         if not self.network.directed:
                             matrix[j, i] = weight
@@ -133,7 +179,7 @@ class MultilayerCentrality:
 
         return self._layer_matrices
 
-    def _get_node_layer_mapping(self) -> Tuple[Dict, Dict]:
+    def _get_node_layer_mapping(self) -> Tuple[Dict[NodeLayer, int], Dict[int, NodeLayer]]:
         """Get mapping between (node, layer) pairs and supra-matrix indices."""
         if self._node_layer_mapping is None:
             mapping = {}
@@ -154,10 +200,10 @@ class MultilayerCentrality:
 
     def layer_degree_centrality(
         self,
-        layer: Optional[str] = None,
+        layer: Optional[Hashable] = None,
         weighted: bool = False,
         direction: str = "out",
-    ) -> Dict[Union[str, Tuple[str, str]], float]:
+    ) -> NodeScores:
         """
         Compute layer-specific degree (or strength) centrality.
 
@@ -180,12 +226,13 @@ class MultilayerCentrality:
         """
         layer_matrices = self._get_layer_matrices()
 
+        layers_to_process: List[Hashable]
         if layer is not None:
             layers_to_process = [layer]
         else:
             layers_to_process = self._layers
 
-        results: Dict[Union[str, Tuple[str, str]], float] = {}
+        results: NodeScores = {}
 
         for layer_name in layers_to_process:
             if layer_name not in layer_matrices:
@@ -227,7 +274,7 @@ class MultilayerCentrality:
 
         return results
 
-    def supra_degree_centrality(self, weighted: bool = False) -> Dict:
+    def supra_degree_centrality(self, weighted: bool = False) -> ReplicaScores:
         """
         Compute supra degree/strength centrality (node-layer level).
 
@@ -248,7 +295,7 @@ class MultilayerCentrality:
         else:
             matrix = supra_matrix
 
-        results = {}
+        results: ReplicaScores = {}
 
         if weighted:
             centralities = np.sum(matrix, axis=1)
@@ -261,7 +308,7 @@ class MultilayerCentrality:
 
         return results
 
-    def overlapping_degree_centrality(self, weighted: bool = False) -> Dict:
+    def overlapping_degree_centrality(self, weighted: bool = False) -> NodeScores:
         """
         Compute overlapping degree/strength centrality (node level).
 
@@ -275,7 +322,7 @@ class MultilayerCentrality:
             dict: {node: centrality_value}
         """
         layer_centralities = self.layer_degree_centrality(weighted=weighted)
-        results: Dict[str, float] = defaultdict(float)
+        results: NodeScores = defaultdict(float)
 
         for key, centrality in layer_centralities.items():
             if isinstance(key, tuple):
@@ -287,7 +334,7 @@ class MultilayerCentrality:
 
         return dict(results)
 
-    def participation_coefficient(self, weighted: bool = False) -> Dict:
+    def participation_coefficient(self, weighted: bool = False) -> NodeScores:
         """
         Compute participation coefficient across layers.
 
@@ -305,7 +352,7 @@ class MultilayerCentrality:
         layer_centralities = self.layer_degree_centrality(weighted=weighted)
         overlapping_centralities = self.overlapping_degree_centrality(weighted=weighted)
 
-        results = {}
+        results: NodeScores = {}
 
         for node in self._nodes:
             total_degree = overlapping_centralities.get(node, 0)
@@ -314,7 +361,7 @@ class MultilayerCentrality:
                 results[node] = 0.0
                 continue
 
-            sum_squared_ratios = 0.0
+            sum_squared_ratios: Score = 0.0
             for layer in self._layers:
                 layer_degree = layer_centralities.get((node, layer), 0)
                 ratio = layer_degree / total_degree
@@ -328,7 +375,7 @@ class MultilayerCentrality:
 
     def multiplex_eigenvector_centrality(
         self, max_iter: int = 1000, tol: float = 1e-6
-    ) -> Dict:
+    ) -> ReplicaScores:
         """
         Compute multiplex eigenvector centrality (node-layer level).
 
@@ -352,12 +399,13 @@ class MultilayerCentrality:
         else:
             matrix = sp.csr_matrix(supra_matrix)
 
+        eigenvec: InexactArray
         try:
             # Compute the principal eigenvector
-            eigenval, eigenvec = eigs(
+            eigenval, eigenvectors = eigs(
                 matrix, k=1, which="LM", maxiter=max_iter, tol=tol
             )
-            eigenvec = np.real(eigenvec.flatten())
+            eigenvec = np.real(eigenvectors.flatten())
 
             # Normalize to make values positive
             if np.sum(eigenvec) < 0:
@@ -369,7 +417,7 @@ class MultilayerCentrality:
         except (np.linalg.LinAlgError, ArithmeticError, RuntimeError):
             # Fallback to power iteration if eigenvalue computation fails
             n = matrix.shape[0]
-            x = np.random.rand(n)
+            x: InexactArray = np.random.rand(n)
             x = x / np.linalg.norm(x)
 
             for _ in range(max_iter):
@@ -383,7 +431,7 @@ class MultilayerCentrality:
                     break
             eigenvec = x
 
-        results = {}
+        results: ReplicaScores = {}
         for node_layer, idx in node_layer_mapping.items():
             results[node_layer] = abs(eigenvec[idx])
 
@@ -391,7 +439,7 @@ class MultilayerCentrality:
 
     def multiplex_eigenvector_versatility(
         self, max_iter: int = 1000, tol: float = 1e-6
-    ) -> Dict:
+    ) -> NodeScores:
         """
         Compute node-level eigenvector versatility.
 
@@ -405,14 +453,17 @@ class MultilayerCentrality:
             dict: {node: versatility_value}
         """
         node_layer_centralities = self.multiplex_eigenvector_centrality(max_iter, tol)
-        results: Dict[str, float] = defaultdict(float)
+        results: NodeScores = defaultdict(float)
 
         for (node, _layer), centrality in node_layer_centralities.items():
             results[node] += centrality
 
         return dict(results)
 
-    def katz_bonacich_centrality(self, alpha=0.1, beta=None):
+    def katz_bonacich_centrality(
+        self, alpha: Optional[float] = 0.1,
+        beta: Optional[Union[Sequence[float], RealArray]] = None
+    ) -> ReplicaScores:
         """
         Compute Katz-Bonacich centrality on the supra-graph.
 
@@ -449,32 +500,36 @@ class MultilayerCentrality:
             except (ArithmeticError, RuntimeError, ValueError):
                 alpha = 0.1  # Fallback value
 
+        beta_vector: RealArray
         if beta is None:
-            beta = np.ones(n)
+            beta_vector = np.ones(n)
         else:
-            beta = np.array(beta)
+            beta_vector = np.array(beta)
 
         # Compute (I - αM)^{-1} b
         identity_matrix = identity(n, format="csr")
+        centralities: NumericArray
         try:
-            centralities = sp.linalg.spsolve(identity_matrix - alpha * matrix, beta)
+            centralities = sp.linalg.spsolve(identity_matrix - alpha * matrix, beta_vector)
         except (np.linalg.LinAlgError, RuntimeError, ValueError):
             # Fallback: use series approximation if sparse solve fails
-            centralities = beta.copy()
-            current_term = beta.copy()
+            centralities = beta_vector.copy()
+            current_term = beta_vector.copy()
             for _ in range(100):  # Limit iterations
                 current_term = alpha * matrix.dot(current_term)
                 centralities += current_term
                 if np.linalg.norm(current_term) < 1e-8:
                     break
 
-        results = {}
+        results: ReplicaScores = {}
         for node_layer, idx in node_layer_mapping.items():
             results[node_layer] = centralities[idx]
 
         return results
 
-    def pagerank_centrality(self, damping=0.85, max_iter=1000, tol=1e-6):
+    def pagerank_centrality(
+        self, damping: float = 0.85, max_iter: int = 1000, tol: float = 1e-6
+    ) -> ReplicaScores:
         """
         Compute PageRank centrality on the supra-graph.
 
@@ -517,14 +572,14 @@ class MultilayerCentrality:
 
         if is_sparse:
             # Sparse computation
-            n = supra_matrix.shape[0]
+            n: int = supra_matrix.shape[0]
 
             # Compute row sums efficiently
             row_sums = np.array(supra_matrix.sum(axis=1)).flatten()
 
             # Identify dangling nodes
-            dangling_mask = row_sums == 0
-            n_dangling = np.sum(dangling_mask)
+            dangling_mask: BoolArray = row_sums == 0
+            n_dangling = int(np.sum(dangling_mask))
 
             # Build sparse transition matrix
             # For non-dangling nodes: P = D^{-1} * A where D is diagonal matrix of row sums
@@ -553,7 +608,7 @@ class MultilayerCentrality:
                 # Convert to lil for efficient row assignment
                 P_sparse = P_sparse.tolil()
                 for i, idx in enumerate(dangling_indices):
-                    P_sparse[idx] = dangling_rows[i]
+                    P_sparse[idx] = dangling_rows[i, :]
                 P_sparse = P_sparse.tocsr()
 
             # Initialize PageRank vector
@@ -608,7 +663,7 @@ class MultilayerCentrality:
                     break
                 pagerank = new_pagerank
 
-        results = {}
+        results: ReplicaScores = {}
         for node_layer, idx in node_layer_mapping.items():
             results[node_layer] = pagerank[idx]
 
@@ -616,7 +671,9 @@ class MultilayerCentrality:
 
     # ==================== PATH-BASED MEASURES ====================
 
-    def multilayer_closeness_centrality(self, normalized=True, wf_improved=True, variant="standard"):
+    def multilayer_closeness_centrality(
+        self, normalized: bool = True, wf_improved: bool = True, variant: str = "standard"
+    ) -> ReplicaScores:
         """
         Compute closeness centrality on the supra-graph.
 
@@ -715,7 +772,7 @@ class MultilayerCentrality:
 
         # Create directed/undirected graph based on network type
         if self.network.directed:
-            G = nx.DiGraph()
+            G: IndexGraph = nx.DiGraph()
         else:
             G = nx.Graph()
 
@@ -732,7 +789,7 @@ class MultilayerCentrality:
 
         # Handle 'auto' variant: check if graph is disconnected
         if variant == "auto":
-            if self.network.directed:
+            if isinstance(G, nx.DiGraph):
                 is_connected = nx.is_weakly_connected(G) if G.number_of_nodes() > 0 else True
             else:
                 is_connected = nx.is_connected(G) if G.number_of_nodes() > 0 else True
@@ -743,20 +800,22 @@ class MultilayerCentrality:
                 variant = "standard"
 
         # Compute closeness centrality based on variant
+        nx_closeness: Mapping[int, float]
         if variant == "harmonic":
             # Use harmonic centrality for disconnected-graph-aware computation
             try:
                 nx_closeness = nx.harmonic_centrality(G, distance="weight")
             except (nx.NetworkXError, KeyError, AttributeError):
                 # Fallback: compute manually
-                nx_closeness = {}
+                manual_closeness: Dict[int, float] = {}
                 for source in G.nodes():
                     try:
                         lengths = nx.single_source_dijkstra_path_length(G, source, weight="weight")
                         harmonic = sum(1.0 / d for target, d in lengths.items() if d > 0)
-                        nx_closeness[source] = harmonic
+                        manual_closeness[source] = harmonic
                     except (nx.NetworkXError, ZeroDivisionError):
-                        nx_closeness[source] = 0.0
+                        manual_closeness[source] = 0.0
+                nx_closeness = manual_closeness
         else:
             # Use standard closeness centrality
             try:
@@ -767,18 +826,21 @@ class MultilayerCentrality:
                     nx_closeness = nx.closeness_centrality(G, wf_improved=wf_improved)
                 except (nx.NetworkXError, ZeroDivisionError):
                     # If graph is disconnected, compute for each component
-                    nx_closeness = {}
+                    disconnected_closeness: Dict[int, float] = {}
                     for node in G.nodes():
-                        nx_closeness[node] = 0.0
+                        disconnected_closeness[node] = 0.0
+                    nx_closeness = disconnected_closeness
 
         # Map back to node-layer pairs
-        results = {}
+        results: ReplicaScores = {}
         for node_layer, idx in node_layer_mapping.items():
             results[node_layer] = nx_closeness.get(idx, 0.0)
 
         return results
 
-    def multilayer_betweenness_centrality(self, normalized=True, endpoints=False):
+    def multilayer_betweenness_centrality(
+        self, normalized: bool = True, endpoints: bool = False
+    ) -> ReplicaScores:
         """
         Compute betweenness centrality on the supra-graph.
 
@@ -825,7 +887,7 @@ class MultilayerCentrality:
 
         # Create directed/undirected graph based on network type
         if self.network.directed:
-            G = nx.DiGraph()
+            G: IndexGraph = nx.DiGraph()
         else:
             G = nx.Graph()
 
@@ -858,7 +920,7 @@ class MultilayerCentrality:
                     nx_betweenness[node] = 0.0
 
         # Map back to node-layer pairs
-        results = {}
+        results: ReplicaScores = {}
         for node_layer, idx in node_layer_mapping.items():
             results[node_layer] = nx_betweenness.get(idx, 0.0)
 
@@ -866,7 +928,9 @@ class MultilayerCentrality:
 
     # ==================== HITS ALGORITHM ====================
 
-    def hits_centrality(self, max_iter=1000, tol=1e-6):
+    def hits_centrality(
+        self, max_iter: int = 1000, tol: float = 1e-6
+    ) -> Union[ReplicaScores, Dict[str, ReplicaScores]]:
         """
         Compute HITS (hubs and authorities) centrality on the supra-graph.
 
@@ -892,7 +956,7 @@ class MultilayerCentrality:
 
         # Create directed/undirected graph based on network type
         if self.network.directed:
-            G = nx.DiGraph()
+            G: IndexGraph = nx.DiGraph()
         else:
             G = nx.Graph()
 
@@ -909,7 +973,7 @@ class MultilayerCentrality:
                 hubs, authorities = nx.hits(G, max_iter=max_iter, tol=tol)
 
                 # Map back to node-layer pairs
-                results = {"hubs": {}, "authorities": {}}
+                results: Dict[str, ReplicaScores] = {"hubs": {}, "authorities": {}}
                 for node_layer, idx in node_layer_mapping.items():
                     results["hubs"][node_layer] = hubs.get(idx, 0.0)
                     results["authorities"][node_layer] = authorities.get(idx, 0.0)
@@ -929,7 +993,7 @@ class MultilayerCentrality:
 
     # ==================== CURRENT-FLOW CENTRALITY ====================
 
-    def current_flow_closeness_centrality(self):
+    def current_flow_closeness_centrality(self) -> ReplicaScores:
         """
         Compute current-flow closeness centrality via supra Laplacian pseudoinverse.
 
@@ -947,7 +1011,7 @@ class MultilayerCentrality:
             matrix = np.array(supra_matrix)
 
         # Create NetworkX graph
-        G = nx.Graph()  # Current flow is always on undirected graphs
+        G: IndexGraph = nx.Graph()  # Current flow is always on undirected graphs
         n = matrix.shape[0]
         for i in range(n):
             for j in range(n):
@@ -966,13 +1030,13 @@ class MultilayerCentrality:
                     nx_current_flow[node] = 0.0
 
         # Map back to node-layer pairs
-        results = {}
+        results: ReplicaScores = {}
         for node_layer, idx in node_layer_mapping.items():
             results[node_layer] = nx_current_flow.get(idx, 0.0)
 
         return results
 
-    def current_flow_betweenness_centrality(self):
+    def current_flow_betweenness_centrality(self) -> ReplicaScores:
         """
         Compute current-flow betweenness centrality via supra Laplacian pseudoinverse.
 
@@ -990,7 +1054,7 @@ class MultilayerCentrality:
             matrix = np.array(supra_matrix)
 
         # Create NetworkX graph
-        G = nx.Graph()  # Current flow is always on undirected graphs
+        G: IndexGraph = nx.Graph()  # Current flow is always on undirected graphs
         n = matrix.shape[0]
         for i in range(n):
             for j in range(n):
@@ -1009,7 +1073,7 @@ class MultilayerCentrality:
                     nx_current_flow[node] = 0.0
 
         # Map back to node-layer pairs
-        results = {}
+        results: ReplicaScores = {}
         for node_layer, idx in node_layer_mapping.items():
             results[node_layer] = max(0.0, nx_current_flow.get(idx, 0.0))
 
@@ -1017,7 +1081,7 @@ class MultilayerCentrality:
 
     # ==================== COMMUNICABILITY-BASED MEASURES ====================
 
-    def subgraph_centrality(self):
+    def subgraph_centrality(self) -> ReplicaScores:
         """
         Compute subgraph centrality via matrix exponential of the supra-adjacency matrix.
 
@@ -1042,7 +1106,7 @@ class MultilayerCentrality:
             exp_matrix = expm(matrix)
 
             # Extract diagonal elements (subgraph centrality)
-            results = {}
+            results: ReplicaScores = {}
             for node_layer, idx in node_layer_mapping.items():
                 results[node_layer] = exp_matrix[idx, idx]
 
@@ -1065,7 +1129,7 @@ class MultilayerCentrality:
                 # If all else fails, return degree centrality as approximation
                 return self.supra_degree_centrality(weighted=True)
 
-    def total_communicability(self):
+    def total_communicability(self) -> ReplicaScores:
         """
         Compute total communicability via matrix exponential.
 
@@ -1090,7 +1154,7 @@ class MultilayerCentrality:
             exp_matrix = expm(matrix)
 
             # Sum across rows
-            results = {}
+            results: ReplicaScores = {}
             for node_layer, idx in node_layer_mapping.items():
                 results[node_layer] = np.sum(exp_matrix[idx, :])
 
@@ -1102,7 +1166,7 @@ class MultilayerCentrality:
 
     # ==================== K-CORE MEASURES ====================
 
-    def multiplex_k_core(self):
+    def multiplex_k_core(self) -> ReplicaScores:
         """
         Compute multiplex k-core decomposition.
 
@@ -1122,7 +1186,7 @@ class MultilayerCentrality:
 
         # Create NetworkX graph
         if self.network.directed:
-            G = nx.DiGraph()
+            G: IndexGraph = nx.DiGraph()
         else:
             G = nx.Graph()
 
@@ -1137,7 +1201,7 @@ class MultilayerCentrality:
             core_numbers = nx.core_number(G)
 
             # Map back to node-layer pairs
-            results = {}
+            results: ReplicaScores = {}
             for node_layer, idx in node_layer_mapping.items():
                 results[node_layer] = core_numbers.get(idx, 0)
 
@@ -1148,7 +1212,7 @@ class MultilayerCentrality:
             degree_centralities = self.supra_degree_centrality(weighted=False)
             return {k: int(v) for k, v in degree_centralities.items()}
 
-    def multiplex_coreness(self):
+    def multiplex_coreness(self) -> ReplicaScores:
         """
         Alias for multiplex_k_core for compatibility.
 
@@ -1159,7 +1223,7 @@ class MultilayerCentrality:
 
     # ==================== INFORMATION CENTRALITY ====================
 
-    def information_centrality(self):
+    def information_centrality(self) -> ReplicaScores:
         """
         Compute Information Centrality (Stephenson-Zelen style) on the supra-graph.
 
@@ -1204,7 +1268,7 @@ class MultilayerCentrality:
                 UserWarning,
                 stacklevel=2
             )
-        G = nx.Graph()
+        G: IndexGraph = nx.Graph()
         n = matrix.shape[0]
         for i in range(n):
             for j in range(n):
@@ -1229,7 +1293,7 @@ class MultilayerCentrality:
                     nx_info_cent[node] = 0.0
 
         # Map back to node-layer pairs
-        results = {}
+        results: ReplicaScores = {}
         for node_layer, idx in node_layer_mapping.items():
             results[node_layer] = nx_info_cent.get(idx, 0.0)
 
@@ -1237,7 +1301,9 @@ class MultilayerCentrality:
 
     # ==================== COMMUNICABILITY BETWEENNESS ====================
 
-    def communicability_betweenness_centrality(self, normalized=True):
+    def communicability_betweenness_centrality(
+        self, normalized: bool = True
+    ) -> ReplicaScores:
         """
         Compute communicability betweenness centrality on the supra-graph.
 
@@ -1283,7 +1349,7 @@ class MultilayerCentrality:
                 UserWarning,
                 stacklevel=2
             )
-        G = nx.Graph()
+        G: IndexGraph = nx.Graph()
         n = matrix.shape[0]
         for i in range(n):
             for j in range(n):
@@ -1313,7 +1379,7 @@ class MultilayerCentrality:
                     nx_comm_between[node] = 0.0
 
         # Map back to node-layer pairs
-        results = {}
+        results: ReplicaScores = {}
         for node_layer, idx in node_layer_mapping.items():
             results[node_layer] = nx_comm_between.get(idx, 0.0)
 
@@ -1321,7 +1387,7 @@ class MultilayerCentrality:
 
     # ==================== ACCESSIBILITY ====================
 
-    def accessibility_centrality(self, h=2):
+    def accessibility_centrality(self, h: int = 2) -> ReplicaScores:
         """
         Compute accessibility centrality (entropy-based reach within h steps).
 
@@ -1378,7 +1444,7 @@ class MultilayerCentrality:
         P_h = np.linalg.matrix_power(P, h)
 
         # Compute accessibility for each node
-        results = {}
+        results: ReplicaScores = {}
         epsilon = 1e-10
 
         for node_layer, idx in node_layer_mapping.items():
@@ -1397,7 +1463,7 @@ class MultilayerCentrality:
 
     # ==================== HARMONIC CLOSENESS ====================
 
-    def harmonic_closeness_centrality(self):
+    def harmonic_closeness_centrality(self) -> ReplicaScores:
         """
         Compute harmonic closeness centrality on the supra-graph.
 
@@ -1431,7 +1497,7 @@ class MultilayerCentrality:
 
         # Create NetworkX graph
         if self.network.directed:
-            G = nx.DiGraph()
+            G: IndexGraph = nx.DiGraph()
         else:
             G = nx.Graph()
 
@@ -1443,22 +1509,24 @@ class MultilayerCentrality:
                     edge_length = 1.0 / matrix[i, j] if matrix[i, j] > 0 else float("inf")
                     G.add_edge(i, j, weight=edge_length)
 
+        nx_harmonic: Mapping[int, float]
         try:
             # Use NetworkX's harmonic_centrality
             nx_harmonic = nx.harmonic_centrality(G, distance="weight")
         except (nx.NetworkXError, KeyError, AttributeError):
             # Fallback: compute manually
-            nx_harmonic = {}
+            manual_harmonic: Dict[int, float] = {}
             for source in G.nodes():
                 try:
                     lengths = nx.single_source_dijkstra_path_length(G, source, weight="weight")
                     harmonic = sum(1.0 / d for target, d in lengths.items() if d > 0)
-                    nx_harmonic[source] = harmonic
+                    manual_harmonic[source] = harmonic
                 except (nx.NetworkXError, ZeroDivisionError):
-                    nx_harmonic[source] = 0.0
+                    manual_harmonic[source] = 0.0
+            nx_harmonic = manual_harmonic
 
         # Map back to node-layer pairs
-        results = {}
+        results: ReplicaScores = {}
         for node_layer, idx in node_layer_mapping.items():
             results[node_layer] = nx_harmonic.get(idx, 0.0)
 
@@ -1466,7 +1534,7 @@ class MultilayerCentrality:
 
     # ==================== LOCAL EFFICIENCY ====================
 
-    def local_efficiency_centrality(self):
+    def local_efficiency_centrality(self) -> ReplicaScores:
         """
         Compute local efficiency centrality.
 
@@ -1500,7 +1568,7 @@ class MultilayerCentrality:
                 UserWarning,
                 stacklevel=2
             )
-        G = nx.Graph()
+        G: IndexGraph = nx.Graph()
         n = matrix.shape[0]
         for i in range(n):
             for j in range(n):
@@ -1508,7 +1576,7 @@ class MultilayerCentrality:
                     edge_length = 1.0 / matrix[i, j] if matrix[i, j] > 0 else float("inf")
                     G.add_edge(i, j, weight=edge_length)
 
-        results = {}
+        results: ReplicaScores = {}
 
         for node_layer, idx in node_layer_mapping.items():
             if idx not in G:
@@ -1554,7 +1622,9 @@ class MultilayerCentrality:
 
     # ==================== EDGE BETWEENNESS & BRIDGING ====================
 
-    def edge_betweenness_centrality(self, normalized=True):
+    def edge_betweenness_centrality(
+        self, normalized: bool = True
+    ) -> Dict[Tuple[NodeLayer, NodeLayer], Score]:
         """
         Compute edge betweenness centrality on the supra-graph.
 
@@ -1577,7 +1647,7 @@ class MultilayerCentrality:
 
         # Create NetworkX graph
         if self.network.directed:
-            G = nx.DiGraph()
+            G: IndexGraph = nx.DiGraph()
         else:
             G = nx.Graph()
 
@@ -1597,7 +1667,7 @@ class MultilayerCentrality:
             edge_between = {}
 
         # Map back to node-layer pairs
-        results = {}
+        results: Dict[Tuple[NodeLayer, NodeLayer], Score] = {}
         for edge, value in edge_between.items():
             source_nl = reverse_mapping.get(edge[0])
             target_nl = reverse_mapping.get(edge[1])
@@ -1606,7 +1676,7 @@ class MultilayerCentrality:
 
         return results
 
-    def bridging_centrality(self):
+    def bridging_centrality(self) -> ReplicaScores:
         """
         Compute bridging centrality for nodes in the supra-graph.
 
@@ -1638,7 +1708,7 @@ class MultilayerCentrality:
         else:
             matrix = np.array(supra_matrix)
 
-        results = {}
+        results: ReplicaScores = {}
 
         for node_layer, idx in node_layer_mapping.items():
             k_u = degrees.get(node_layer, 0)
@@ -1648,7 +1718,7 @@ class MultilayerCentrality:
                 continue
 
             # Find neighbors
-            neighbors_sum = 0.0
+            neighbors_sum: Score = 0.0
             for j, adj_val in enumerate(matrix[idx, :]):
                 if adj_val > 0:
                     neighbor_nl = reverse_mapping.get(j)
@@ -1666,7 +1736,9 @@ class MultilayerCentrality:
 
     # ==================== PERCOLATION CENTRALITY ====================
 
-    def percolation_centrality(self, edge_activation_prob=0.5, trials=100):
+    def percolation_centrality(
+        self, edge_activation_prob: float = 0.5, trials: int = 100
+    ) -> ReplicaScores:
         """
         Compute percolation centrality using bond percolation Monte Carlo simulation.
 
@@ -1714,7 +1786,7 @@ class MultilayerCentrality:
         # Run Monte Carlo trials
         for _ in range(trials):
             # Create percolated graph
-            G_trial = nx.Graph()
+            G_trial: IndexGraph = nx.Graph()
 
             # Sample edges with probability p
             for i in range(n):
@@ -1738,7 +1810,7 @@ class MultilayerCentrality:
                 size_accumulator[node_layer] += node_to_component_size.get(idx, 1)
 
         # Compute average and normalize
-        results = {}
+        results: ReplicaScores = {}
         for node_layer in node_layer_mapping.keys():
             results[node_layer] = size_accumulator[node_layer] / (trials * n)
 
@@ -1746,7 +1818,9 @@ class MultilayerCentrality:
 
     # ==================== SPREADING (EPIDEMIC) CENTRALITY ====================
 
-    def spreading_centrality(self, beta=0.2, mu=0.1, trials=50, steps=100):
+    def spreading_centrality(
+        self, beta: float = 0.2, mu: float = 0.1, trials: int = 50, steps: int = 100
+    ) -> ReplicaScores:
         """
         Compute spreading (epidemic) centrality using SIR model.
 
@@ -1790,13 +1864,13 @@ class MultilayerCentrality:
         n = matrix.shape[0]
 
         # Create NetworkX graph for SIR simulation
-        G = nx.Graph()
+        G: IndexGraph = nx.Graph()
         for i in range(n):
             for j in range(i + 1, n):
                 if matrix[i, j] > 0:
                     G.add_edge(i, j, weight=matrix[i, j])
 
-        results = {}
+        results: ReplicaScores = {}
 
         # Run SIR simulation starting from each node
         for node_layer, seed_idx in node_layer_mapping.items():
@@ -1846,7 +1920,7 @@ class MultilayerCentrality:
 
     # ==================== COLLECTIVE INFLUENCE ====================
 
-    def collective_influence(self, radius=2):
+    def collective_influence(self, radius: int = 2) -> ReplicaScores:
         """
         Compute collective influence (CI_ℓ) for multiplex networks.
 
@@ -1876,14 +1950,14 @@ class MultilayerCentrality:
         degrees = self.supra_degree_centrality(weighted=False)
 
         # Create NetworkX graph for BFS
-        G = nx.Graph()
+        G: IndexGraph = nx.Graph()
         n = matrix.shape[0]
         for i in range(n):
             for j in range(i + 1, n):
                 if matrix[i, j] > 0:
                     G.add_edge(i, j)
 
-        results = {}
+        results: ReplicaScores = {}
 
         for node_layer, idx in node_layer_mapping.items():
             k_u = degrees.get(node_layer, 0)
@@ -1900,7 +1974,7 @@ class MultilayerCentrality:
                 frontier = []
 
             # Compute collective influence
-            ci_sum = 0.0
+            ci_sum: Score = 0.0
             for v in frontier:
                 v_nl = reverse_mapping.get(v)
                 if v_nl:
@@ -1914,7 +1988,7 @@ class MultilayerCentrality:
 
     # ==================== LOAD CENTRALITY ====================
 
-    def load_centrality(self):
+    def load_centrality(self) -> ReplicaScores:
         """
         Compute load centrality (shortest-path load).
 
@@ -1940,7 +2014,7 @@ class MultilayerCentrality:
 
         # Create NetworkX graph
         if self.network.directed:
-            G = nx.DiGraph()
+            G: IndexGraph = nx.DiGraph()
         else:
             G = nx.Graph()
 
@@ -1967,7 +2041,7 @@ class MultilayerCentrality:
                 pass
 
         # Map back to node-layer pairs
-        results = {}
+        results: ReplicaScores = {}
         for node_layer, idx in node_layer_mapping.items():
             results[node_layer] = load.get(idx, 0.0)
 
@@ -1975,7 +2049,7 @@ class MultilayerCentrality:
 
     # ==================== FLOW BETWEENNESS ====================
 
-    def flow_betweenness_centrality(self, samples=100):
+    def flow_betweenness_centrality(self, samples: int = 100) -> ReplicaScores:
         """
         Compute flow betweenness based on maximum flow sampling.
 
@@ -2012,7 +2086,7 @@ class MultilayerCentrality:
 
         # Create NetworkX graph with capacities
         if self.network.directed:
-            G = nx.DiGraph()
+            G: IndexGraph = nx.DiGraph()
         else:
             G = nx.Graph()
 
@@ -2028,7 +2102,7 @@ class MultilayerCentrality:
         # Sample source-target pairs
         nodes_list = list(G.nodes())
         if len(nodes_list) < 2:
-            results = dict.fromkeys(node_layer_mapping.keys(), 0.0)
+            results: ReplicaScores = dict.fromkeys(node_layer_mapping.keys(), 0.0)
             return results
 
         # Ensure unique nodes for sampling
@@ -2046,14 +2120,14 @@ class MultilayerCentrality:
                 flow_value, flow_dict = nx.maximum_flow(G, source, target, capacity="capacity")
 
                 # Count flow through each node
-                is_directed = G.is_directed()  # Cache result
+                incoming = G.predecessors if isinstance(G, nx.DiGraph) else G.neighbors
                 for node in G.nodes():
                     if node != source and node != target:
                         # Sum incoming or outgoing flow
                         total_flow = 0.0
                         if node in flow_dict:
                             total_flow += sum(flow_dict[node].values())
-                        for pred in G.predecessors(node) if is_directed else G.neighbors(node):
+                        for pred in incoming(node):
                             if pred in flow_dict:
                                 total_flow += flow_dict[pred].get(node, 0)
 
@@ -2077,8 +2151,13 @@ class MultilayerCentrality:
 
     # ==================== LP-AGGREGATED CENTRALITY ====================
 
-    def lp_aggregated_centrality(self, layer_centralities, p=2, weights=None,
-                                   exclude_missing=True):
+    def lp_aggregated_centrality(
+        self,
+        layer_centralities: Union[FlatCentralities, LayerCentralities],
+        p: float = 2,
+        weights: Optional[Mapping[Hashable, Score]] = None,
+        exclude_missing: bool = True,
+    ) -> NodeScores:
         """
         Compute Lp-aggregated per-layer centrality.
 
@@ -2121,48 +2200,47 @@ class MultilayerCentrality:
         if not layer_centralities:
             return {}
 
-        # Check format: nested dict or flat dict with tuples
-        first_key = next(iter(layer_centralities.keys()))
-
-        if isinstance(first_key, tuple):
+        if _is_flat_centralities(layer_centralities):
             # Format: {(node, layer): centrality}
             # Convert to nested dict
-            nested_centralities = defaultdict(dict)
+            nested_centralities: Dict[Hashable, Dict[Hashable, Score]] = {}
             for (node, layer), value in layer_centralities.items():
-                nested_centralities[layer][node] = value
-            layer_centralities = dict(nested_centralities)
+                nested_centralities.setdefault(layer, {})[node] = value
+            per_layer: LayerCentralities = nested_centralities
+        else:
+            per_layer = layer_centralities
 
         # Get layers
-        layers = list(layer_centralities.keys())
+        layers = list(per_layer.keys())
         if not layers:
             return {}
 
         # Get all nodes
-        all_nodes = set()
-        for layer_dict in layer_centralities.values():
+        all_nodes: Set[Hashable] = set()
+        for layer_dict in per_layer.values():
             all_nodes.update(layer_dict.keys())
 
         # Set uniform weights if not provided
         if weights is None:
             weights = {layer: 1.0 / len(layers) for layer in layers}
 
-        results = {}
+        results: NodeScores = {}
 
         # Helper function to get layers where node exists
-        def get_node_layers(node):
+        def get_node_layers(node: Hashable) -> List[Hashable]:
             if exclude_missing:
                 return [layer for layer in layers
-                       if node in layer_centralities[layer]]
+                       if node in per_layer[layer]]
             else:
                 return layers
 
         if p == float("inf"):
             # L-infinity norm: maximum
             for node in all_nodes:
-                max_val = 0.0
+                max_val: Score = 0.0
                 for layer in get_node_layers(node):
-                    val = layer_centralities[layer].get(node, 0)
-                    weighted_val = weights.get(layer, 0) * abs(val)
+                    val = per_layer[layer].get(node, 0)
+                    weighted_val = weights.get(layer, 0) * _absolute_score(val)
                     max_val = max(max_val, weighted_val)
                 results[node] = max_val
         else:
@@ -2173,11 +2251,11 @@ class MultilayerCentrality:
                     results[node] = 0.0
                     continue
 
-                lp_sum = 0.0
+                lp_sum: Score = 0.0
                 for layer in node_layers:
-                    val = layer_centralities[layer].get(node, 0)
+                    val = per_layer[layer].get(node, 0)
                     layer_weight = weights.get(layer, 0)
-                    weighted_val = layer_weight * abs(val)
+                    weighted_val = layer_weight * _absolute_score(val)
                     lp_sum += weighted_val**p
 
                 results[node] = lp_sum ** (1.0 / p)
@@ -2187,8 +2265,9 @@ class MultilayerCentrality:
     # ==================== AGGREGATION METHODS ====================
 
     def aggregate_to_node_level(
-        self, node_layer_centralities, method="sum", weights=None
-    ):
+        self, node_layer_centralities: Mapping[NodeLayer, Score],
+        method: str = "sum", weights: Optional[Mapping[Hashable, float]] = None
+    ) -> NodeScores:
         """
         Aggregate node-layer centralities to node level.
 
@@ -2206,7 +2285,7 @@ class MultilayerCentrality:
         for (node, layer), value in node_layer_centralities.items():
             results[node].append((layer, value))
 
-        aggregated = {}
+        aggregated: NodeScores = {}
 
         for node, layer_values in results.items():
             values = [value for layer, value in layer_values]
@@ -2230,9 +2309,15 @@ class MultilayerCentrality:
         return aggregated
 
 
-def compute_all_centralities(network, include_path_based=False, include_advanced=False,
-                           include_extended=False, preset=None, wf_improved=True,
-                           closeness_variant="standard"):
+def compute_all_centralities(
+    network: "multi_layer_network[NodeLayer]",
+    include_path_based: bool = False,
+    include_advanced: bool = False,
+    include_extended: bool = False,
+    preset: Optional[str] = None,
+    wf_improved: bool = True,
+    closeness_variant: str = "standard",
+) -> CentralityResults:
     """
     Compute all available centrality measures for a multilayer network.
 
@@ -2340,7 +2425,7 @@ def compute_all_centralities(network, include_path_based=False, include_advanced
             )
 
     calc = MultilayerCentrality(network)
-    results = {}
+    results: CentralityResults = {}
 
     # Degree-based measures
     results["layer_degree"] = calc.layer_degree_centrality(weighted=False)

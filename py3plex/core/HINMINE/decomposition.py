@@ -1,12 +1,38 @@
 # this is the code for the network decomposition
+from __future__ import annotations
 
 from collections import defaultdict
 from math import log
+from typing import Dict, List, Mapping, Optional, Protocol, Sequence, Set, TYPE_CHECKING, Union
 
 import numpy as np
+from py3plex._numeric_types import BoolArray, FloatArray, RealArray
+from py3plex.core.types import NodeId
+
+if TYPE_CHECKING:
+    from .dataStructures import Class
+
+Importance = Union[float, FloatArray]
 
 
-def aggregate_sum(input_thing, classes, universal_set):
+class ImportanceCalculator(Protocol[NodeId]):
+    def __call__(
+        self,
+        classes: Sequence[Optional[Class[NodeId]]],
+        universal_set: Set[NodeId],
+        linked_nodes: Set[NodeId],
+        n: int,
+        *,
+        degrees: Optional[Mapping[NodeId, int]] = None,
+        avgdegree: Optional[float] = None,
+    ) -> Optional[List[Importance]]: ...
+
+
+def aggregate_sum(
+    input_thing: Union[List[Importance], Dict[NodeId, List[Importance]]],
+    classes: Sequence[Class[NodeId]],
+    universal_set: Set[NodeId],
+) -> Union[Importance, Dict[NodeId, Importance]]:
     if type(input_thing) == list:
         return sum(input_thing)
     elif type(input_thing) == dict:
@@ -18,7 +44,11 @@ def aggregate_sum(input_thing, classes, universal_set):
         raise AttributeError("Expected dictionary or list as first argument")
 
 
-def aggregate_weighted_sum(input_thing, classes, universal_set):
+def aggregate_weighted_sum(
+    input_thing: Union[List[Importance], Dict[NodeId, List[Importance]]],
+    classes: Sequence[Class[NodeId]],
+    universal_set: Set[NodeId],
+) -> Union[Importance, Dict[NodeId, Importance]]:
     n = len(universal_set)
     weights = [
         (len(cl.train_members) + len(cl.validate_members)) * 1.0 / n for cl in classes
@@ -41,7 +71,7 @@ def aggregate_weighted_sum(input_thing, classes, universal_set):
         raise AttributeError("Expected dictionary or list as first argument")
 
 
-def get_calculation_method(method_name):
+def get_calculation_method(method_name: str) -> ImportanceCalculator[NodeId]:
     if method_name == "tf":
         return calculate_importance_tf
     elif method_name == "chi":
@@ -74,10 +104,15 @@ def get_aggregation_method(method_name):
 
 
 def calculate_importances(
-    midpoints, classes, universal_set, method, degrees=None, avgdegree=None
-):
+    midpoints: Mapping[NodeId, Set[NodeId]],
+    classes: Sequence[Optional[Class[NodeId]]],
+    universal_set: Set[NodeId],
+    method: str,
+    degrees: Optional[Mapping[NodeId, int]] = None,
+    avgdegree: Optional[float] = None,
+) -> Dict[NodeId, Optional[List[Importance]]]:
     n = len(universal_set)
-    importance_calculator = get_calculation_method(method)
+    importance_calculator: ImportanceCalculator[NodeId] = get_calculation_method(method)
     return_dict = {}
     for midpoint in midpoints:
         if degrees is None:
@@ -96,7 +131,13 @@ def calculate_importances(
     return return_dict
 
 
-def calculate_importance_tf(classes, universal_set, linked_nodes, n, **kwargs):
+def calculate_importance_tf(
+    classes: Sequence[Optional[Class[NodeId]]],
+    universal_set: Set[NodeId],
+    linked_nodes: Set[NodeId],
+    n: int,
+    **kwargs: object,
+) -> List[Importance]:
     """
     Calculates importance of a single midpoint using term frequency weighing.
     :param classes: List of all classes
@@ -108,11 +149,19 @@ def calculate_importance_tf(classes, universal_set, linked_nodes, n, **kwargs):
     return [1.0 / len(classes) for _ in classes]
 
 
-def np_calculate_importance_tf(predicted, label_matrix):
+def np_calculate_importance_tf(
+    predicted: object, label_matrix: Union[RealArray, BoolArray]
+) -> FloatArray:
     return (1.0 / label_matrix.shape[1]) * np.ones(label_matrix.shape[1])
 
 
-def calculate_importance_chi(classes, universal_set, linked_nodes, n, **kwargs):
+def calculate_importance_chi(
+    classes: Sequence[Optional[Class[NodeId]]],
+    universal_set: Set[NodeId],
+    linked_nodes: Set[NodeId],
+    n: int,
+    **kwargs: object,
+) -> List[Importance]:
     """
     Calculates importance of a single midpoint using chi-squared weighing.
     :param classes: List of all classes
@@ -134,7 +183,11 @@ def calculate_importance_chi(classes, universal_set, linked_nodes, n, **kwargs):
     return return_list
 
 
-def np_calculate_importance_chi(predicted, label_matrix, actual_pos_nums):
+def np_calculate_importance_chi(
+    predicted: Union[RealArray, BoolArray],
+    label_matrix: Union[RealArray, BoolArray],
+    actual_pos_nums: RealArray,
+) -> RealArray:
     tp = predicted * label_matrix
     # Use sum() for binary arrays - faster than count_nonzero()
     predicted_pos_num = np.sum(predicted, dtype=np.int64)
@@ -155,11 +208,23 @@ def np_calculate_importance_chi(predicted, label_matrix, actual_pos_nums):
     return res
 
 
-def calculate_importance_w2w(classes, universal_set, linked_nodes, n, **kwargs):
+def calculate_importance_w2w(
+    classes: Sequence[Optional[Class[NodeId]]],
+    universal_set: Set[NodeId],
+    linked_nodes: Set[NodeId],
+    n: int,
+    **kwargs: object,
+) -> None:
     pass
 
 
-def calculate_importance_ig(classes, universal_set, linked_nodes, n, **kwargs):
+def calculate_importance_ig(
+    classes: Sequence[Optional[Class[NodeId]]],
+    universal_set: Set[NodeId],
+    linked_nodes: Set[NodeId],
+    n: int,
+    **kwargs: object,
+) -> List[Importance]:
     """
     Calculates importance of a single midpoint using IG (information gain) weighing
     :param classes: List of all classes
@@ -181,7 +246,13 @@ def calculate_importance_ig(classes, universal_set, linked_nodes, n, **kwargs):
     return return_list
 
 
-def calculate_importance_gr(classes, universal_set, linked_nodes, n, **kwargs):
+def calculate_importance_gr(
+    classes: Sequence[Optional[Class[NodeId]]],
+    universal_set: Set[NodeId],
+    linked_nodes: Set[NodeId],
+    n: int,
+    **kwargs: object,
+) -> List[Importance]:
     """
     Calculates importance of a single midpoint using the GR (gain ratio)
     :param classes: List of all classes
@@ -204,8 +275,13 @@ def calculate_importance_gr(classes, universal_set, linked_nodes, n, **kwargs):
 
 
 def calculate_importance_okapi(
-    classes, universal_set, linked_nodes, n, degrees=None, avgdegree=None
-):
+    classes: Sequence[Optional[Class[NodeId]]],
+    universal_set: Set[NodeId],
+    linked_nodes: Set[NodeId],
+    n: int,
+    degrees: Optional[Mapping[NodeId, int]] = None,
+    avgdegree: Optional[float] = None,
+) -> List[Importance]:
     k1 = 1.5
     b = 0.75
     predicted_pos = universal_set.intersection(linked_nodes)  #
@@ -219,7 +295,13 @@ def calculate_importance_okapi(
     return [return_vec for _ in classes]
 
 
-def calculate_importance_idf(classes, universal_set, linked_nodes, n, **kwargs):
+def calculate_importance_idf(
+    classes: Sequence[Optional[Class[NodeId]]],
+    universal_set: Set[NodeId],
+    linked_nodes: Set[NodeId],
+    n: int,
+    **kwargs: object,
+) -> List[Importance]:
     """
     Calculates importance of a single midpoint using idf weighing
     :param classes: List of all classes
@@ -235,7 +317,13 @@ def calculate_importance_idf(classes, universal_set, linked_nodes, n, **kwargs):
     return return_list
 
 
-def calculate_importance_delta(classes, universal_set, linked_nodes, n, **kwargs):
+def calculate_importance_delta(
+    classes: Sequence[Optional[Class[NodeId]]],
+    universal_set: Set[NodeId],
+    linked_nodes: Set[NodeId],
+    n: int,
+    **kwargs: object,
+) -> List[Importance]:
     """
     Calculates importance of a single midpoint using delta-idf weighing
     :param classes: List of all classes
@@ -260,7 +348,13 @@ def calculate_importance_delta(classes, universal_set, linked_nodes, n, **kwargs
     return return_list
 
 
-def calculate_importance_rf(classes, universal_set, linked_nodes, n, **kwargs):
+def calculate_importance_rf(
+    classes: Sequence[Optional[Class[NodeId]]],
+    universal_set: Set[NodeId],
+    linked_nodes: Set[NodeId],
+    n: int,
+    **kwargs: object,
+) -> List[Importance]:
     """
     Calculates importance of a single midpoint using rf weighing
     :param classes: List of all classes
@@ -281,12 +375,12 @@ def calculate_importance_rf(classes, universal_set, linked_nodes, n, **kwargs):
     return return_list
 
 
-def rf_value(predicted_pos_num, tp):
+def rf_value(predicted_pos_num: int, tp: int) -> float:
     fp = predicted_pos_num - tp
     return log(2 + tp * 1.0 / max(1, fp), 2)
 
 
-def ig_value(actual_pos_num, predicted_pos_num, tp, n):
+def ig_value(actual_pos_num: int, predicted_pos_num: int, tp: int, n: int) -> float:
     fp = predicted_pos_num - tp
     fn = actual_pos_num - tp
     tn = n - tp - fp - fn
@@ -309,7 +403,7 @@ def ig_value(actual_pos_num, predicted_pos_num, tp, n):
     return r
 
 
-def gr_value(actual_pos_num, predicted_pos_num, tp, n):
+def gr_value(actual_pos_num: int, predicted_pos_num: int, tp: int, n: int) -> float:
     pp = actual_pos_num * 1.0 / n
     if pp == 1 or pp == 0:
         return 0
@@ -318,7 +412,7 @@ def gr_value(actual_pos_num, predicted_pos_num, tp, n):
     )
 
 
-def chi_value(actual_pos_num, predicted_pos_num, tp, n):
+def chi_value(actual_pos_num: int, predicted_pos_num: int, tp: int, n: int) -> float:
     fp = predicted_pos_num - tp
     fn = actual_pos_num - tp
     tn = n - tp - fp - fn

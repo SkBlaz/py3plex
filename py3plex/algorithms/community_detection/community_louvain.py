@@ -1,12 +1,14 @@
 """
 This module implements community detection.
 """
+from __future__ import annotations
 
 import array
 import random
-from typing import Dict, List, Optional
+from typing import Dict, Hashable, Iterable, List, Mapping, Optional, TypeVar, Union
 
 import networkx as nx
+from py3plex.core.types import LayerGraph, NodeId
 
 # Import algorithm requirements
 from py3plex.algorithms.requirements_registry import LOUVAIN_REQS
@@ -16,6 +18,9 @@ from py3plex.requirements import requires
 
 
 
+_Item = TypeVar("_Item")
+
+
 class Status:
     """
     To handle several data in one struct.
@@ -23,21 +28,21 @@ class Status:
     Could be replaced by named tuple, but don't want to depend on python 2.6
     """
 
-    node2com: dict = {}
-    total_weight = 0
-    internals: dict = {}
-    degrees: dict = {}
-    gdegrees: dict = {}
+    node2com: Dict[Hashable, Hashable] = {}
+    total_weight: float = 0
+    internals: Dict[Hashable, float] = {}
+    degrees: Dict[Hashable, float] = {}
+    gdegrees: Dict[Hashable, float] = {}
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.node2com = {}
         self.total_weight = 0
         self.degrees = {}
         self.gdegrees = {}
         self.internals = {}
-        self.loops = {}
+        self.loops: Dict[Hashable, float] = {}
 
-    def __str__(self):
+    def __str__(self) -> str:
         return (
             "node2com : "
             + str(self.node2com)
@@ -49,7 +54,7 @@ class Status:
             + str(self.total_weight)
         )
 
-    def copy(self):
+    def copy(self) -> None:
         """Perform a deep copy of status"""
         new_status = Status()
         new_status.node2com = self.node2com.copy()
@@ -58,7 +63,12 @@ class Status:
         new_status.gdegrees = self.gdegrees.copy()
         new_status.total_weight = self.total_weight
 
-    def init(self, graph, weight, part=None):
+    def init(
+        self,
+        graph: LayerGraph[NodeId],
+        weight: str,
+        part: Optional[Mapping[NodeId, Hashable]] = None,
+    ) -> None:
         """Initialize the status of a graph with every node in one community"""
         count = 0
         self.node2com = {}
@@ -111,7 +121,9 @@ __PASS_MAX = -1
 __MIN = 0.0000001
 
 
-def partition_at_level(dendrogram: List[Dict], level: int) -> Dict:
+def partition_at_level(
+    dendrogram: List[Dict[Hashable, Hashable]], level: int
+) -> Dict[Hashable, Hashable]:
     """Return the partition of the nodes at the given level
 
     A dendrogram is a tree and each level is a partition of the graph nodes.
@@ -157,7 +169,9 @@ def partition_at_level(dendrogram: List[Dict], level: int) -> Dict:
     return partition
 
 
-def modularity(partition: Dict, graph: nx.Graph, weight: str = "weight") -> float:
+def modularity(
+    partition: Mapping[NodeId, Hashable], graph: LayerGraph[NodeId], weight: str = "weight"
+) -> float:
     """Compute the modularity of a partition of a graph
 
     Parameters
@@ -199,8 +213,8 @@ def modularity(partition: Dict, graph: nx.Graph, weight: str = "weight") -> floa
     if "Di" in str(type(graph)):
         raise TypeError("Bad graph type, use only non directed graph")
 
-    inc: Dict[int, float] = {}
-    deg: Dict[int, float] = {}
+    inc: Dict[Hashable, float] = {}
+    deg: Dict[Hashable, float] = {}
     links = graph.size(weight=weight)
     if links == 0:
         raise ValueError("A graph without link has an undefined modularity")
@@ -224,12 +238,12 @@ def modularity(partition: Dict, graph: nx.Graph, weight: str = "weight") -> floa
 
 @requires(LOUVAIN_REQS)
 def best_partition(
-    graph: nx.Graph,
-    partition: Optional[Dict] = None,
+    graph: LayerGraph[NodeId],
+    partition: Optional[Mapping[NodeId, Hashable]] = None,
     weight: str = "weight",
     resolution: float = 1.0,
     randomize: bool = False,
-) -> Dict:
+) -> Dict[Hashable, Hashable]:
     """Compute the partition of the graph nodes which maximises the modularity
     (or try..) using the Louvain heuristices
 
@@ -307,12 +321,12 @@ def best_partition(
 
 
 def generate_dendrogram(
-    graph: nx.Graph,
-    part_init: Optional[Dict] = None,
+    graph: LayerGraph[NodeId],
+    part_init: Optional[Mapping[NodeId, Hashable]] = None,
     weight: str = "weight",
     resolution: float = 1.0,
     randomize: bool = False,
-) -> List[Dict]:
+) -> List[Dict[Hashable, Hashable]]:
     """Find communities in the graph and return the associated dendrogram
 
     A dendrogram is a tree and each level is a partition of the graph nodes.
@@ -378,12 +392,12 @@ def generate_dendrogram(
     # the best partition is everyone in its community
 
     if graph.number_of_edges() == 0:
-        part = {}
+        part: Dict[Hashable, Hashable] = {}
         for node in graph.nodes():
             part[node] = node
         return [part]
 
-    current_graph = graph.copy()
+    current_graph: Union[LayerGraph[NodeId], LayerGraph[Hashable]] = graph.copy()
     status = Status()
     status.init(current_graph, weight, part_init)
     status_list = []
@@ -408,7 +422,11 @@ def generate_dendrogram(
     return status_list[:]
 
 
-def induced_graph(partition: Dict, graph: nx.Graph, weight: str = "weight") -> nx.Graph:
+def induced_graph(
+    partition: Mapping[NodeId, Hashable],
+    graph: LayerGraph[NodeId],
+    weight: str = "weight",
+) -> LayerGraph[Hashable]:
     """Produce the graph where nodes are the communities
 
     there is a link of weight w between communities if the sum of the weights
@@ -443,7 +461,7 @@ def induced_graph(partition: Dict, graph: nx.Graph, weight: str = "weight") -> n
     >>> nx.is_isomorphic(int, goal)
     True
     """
-    ret = nx.Graph()
+    ret: LayerGraph[Hashable] = nx.Graph()
     ret.add_nodes_from(partition.values())
 
     for node1, node2, datas in graph.edges(data=True):
@@ -456,11 +474,11 @@ def induced_graph(partition: Dict, graph: nx.Graph, weight: str = "weight") -> n
     return ret
 
 
-def __renumber(dictionary):
+def __renumber(dictionary: Dict[Hashable, Hashable]) -> Dict[Hashable, Hashable]:
     """Renumber the values of the dictionary from 0 to n"""
     count = 0
     ret = dictionary.copy()
-    new_values = {}
+    new_values: Dict[Hashable, int] = {}
 
     for key in dictionary.keys():
         value = dictionary[key]
@@ -474,7 +492,7 @@ def __renumber(dictionary):
     return ret
 
 
-def load_binary(data):
+def load_binary(data: str) -> LayerGraph[int]:
     """Load binary graph as used by the cpp implementation of this algorithm"""
     with open(data, "rb") as f:
         reader = array.array("I")
@@ -488,7 +506,7 @@ def load_binary(data):
         reader.fromfile(f, num_links)
         links = reader.tolist()
 
-    graph = nx.Graph()
+    graph: LayerGraph[int] = nx.Graph()
     graph.add_nodes_from(range(num_nodes))
     prec_deg = 0
 
@@ -501,7 +519,7 @@ def load_binary(data):
     return graph
 
 
-def __randomly(seq, randomize):
+def __randomly(seq: Iterable[_Item], randomize: bool) -> Iterable[_Item]:
     """Convert sequence or iterable to an iterable in random order if
     randomize"""
     if randomize:
@@ -511,7 +529,13 @@ def __randomly(seq, randomize):
     return seq
 
 
-def __one_level(graph, status, weight_key, resolution, randomize):
+def __one_level(
+    graph: LayerGraph[NodeId],
+    status: Status,
+    weight_key: str,
+    resolution: float,
+    randomize: bool,
+) -> None:
     """Compute one level of communities"""
     modified = True
     nb_pass_done = 0
@@ -536,7 +560,7 @@ def __one_level(graph, status, weight_key, resolution, randomize):
             )
             __remove(node, com_node, neigh_communities.get(com_node, 0.0), status)
             best_com = com_node
-            best_increase = 0
+            best_increase: float = 0
             for com, dnc in __randomly(neigh_communities.items(), randomize):
                 incr = (
                     remove_cost
@@ -554,12 +578,14 @@ def __one_level(graph, status, weight_key, resolution, randomize):
             break
 
 
-def __neighcom(node, graph, status, weight_key):
+def __neighcom(
+    node: NodeId, graph: LayerGraph[NodeId], status: Status, weight_key: str
+) -> Dict[Hashable, float]:
     """
     Compute the communities in the neighborhood of node in the graph given
     with the decomposition node2com
     """
-    weights = {}
+    weights: Dict[Hashable, float] = {}
     for neighbor, datas in graph[node].items():
         if neighbor != node:
             edge_weight = datas.get(weight_key, 1)
@@ -569,7 +595,7 @@ def __neighcom(node, graph, status, weight_key):
     return weights
 
 
-def __remove(node, com, weight, status):
+def __remove(node: Hashable, com: Hashable, weight: float, status: Status) -> None:
     """Remove node from community com and modify status"""
     status.degrees[com] = status.degrees.get(com, 0.0) - status.gdegrees.get(node, 0.0)
     status.internals[com] = float(
@@ -578,7 +604,7 @@ def __remove(node, com, weight, status):
     status.node2com[node] = -1
 
 
-def __insert(node, com, weight, status):
+def __insert(node: Hashable, com: Hashable, weight: float, status: Status) -> None:
     """Insert node into community and modify status"""
     status.node2com[node] = com
     status.degrees[com] = status.degrees.get(com, 0.0) + status.gdegrees.get(node, 0.0)
@@ -587,7 +613,7 @@ def __insert(node, com, weight, status):
     )
 
 
-def __modularity(status):
+def __modularity(status: Status) -> float:
     """
     Fast compute the modularity of the partition of the graph using
     status precomputed

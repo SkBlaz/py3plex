@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-
 DOC_CONF_PATH = Path(__file__).resolve().parent.parent / "docfiles" / "conf.py"
 DOC_DIR = DOC_CONF_PATH.parent
 PYPROJECT_PATH = DOC_DIR.parent / "pyproject.toml"
@@ -22,13 +21,29 @@ def _project_version() -> str:
     return match.group(1)
 
 
+def test_centrality_guarded_imports_resolve_without_warnings(monkeypatch):
+    """Autodoc may execute type-checking imports against runtime NetworkX."""
+    import inspect
+
+    typehints = pytest.importorskip("sphinx_autodoc_typehints")
+    from py3plex.algorithms.multilayer_algorithms import centrality
+
+    def fail_on_warning(*args, **kwargs):
+        pytest.fail(str(args))
+
+    monkeypatch.setattr(typehints._LOGGER, "warning", fail_on_warning)
+    typehints._execute_guarded_code([], centrality, inspect.getsource(centrality))
+
+
 @pytest.fixture
 def load_doc_conf(monkeypatch):
     """Load docfiles/conf.py with controlled working directory and sys.path."""
 
     def _load(path_entries=None, cwd=DOC_DIR):
         sys.modules.pop("doc_conf", None)
-        monkeypatch.setattr(sys, "path", list(path_entries) if path_entries is not None else [])
+        monkeypatch.setattr(
+            sys, "path", list(path_entries) if path_entries is not None else []
+        )
         if cwd:
             monkeypatch.chdir(cwd)
 

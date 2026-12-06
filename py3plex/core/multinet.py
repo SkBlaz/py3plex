@@ -7,38 +7,51 @@ import json
 import pathlib
 from collections import defaultdict
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, Generic, Hashable, Iterator, List, Literal, Optional, Tuple, TypeVar, Union, overload
 import matplotlib.pyplot as plt
 
 import networkx as nx
 import numpy as np
+from .types import ClassContractFactory, FunctionContractFactory
+
+_Function = TypeVar("_Function", bound=Callable[..., Any])
+_Class = TypeVar("_Class", bound=type)
 
 # Optional formal verification support
 try:
-    from icontract import ensure, invariant, require
+    from icontract import ensure as _icontract_ensure, invariant as _icontract_invariant, require as _icontract_require
 
     ICONTRACT_AVAILABLE = True
 except ImportError:
     # Create no-op decorators when icontract is not available
-    def require(*args, **kwargs):
-        def decorator(func):
+    def _require(*args: object, **kwargs: object) -> Callable[[_Function], _Function]:
+        def decorator(func: _Function) -> _Function:
             return func
 
         return decorator
 
-    def ensure(*args, **kwargs):
-        def decorator(func):
+    def _ensure(*args: object, **kwargs: object) -> Callable[[_Function], _Function]:
+        def decorator(func: _Function) -> _Function:
             return func
 
         return decorator
 
-    def invariant(*args, **kwargs):
-        def decorator(cls):
+    def _invariant(*args: object, **kwargs: object) -> Callable[[_Class], _Class]:
+        def decorator(cls: _Class) -> _Class:
             return cls
 
         return decorator
 
     ICONTRACT_AVAILABLE = False
+
+if ICONTRACT_AVAILABLE:
+    require: FunctionContractFactory = _icontract_require
+    ensure: FunctionContractFactory = _icontract_ensure
+    invariant: ClassContractFactory = _icontract_invariant
+else:
+    require = _require
+    ensure = _ensure
+    invariant = _invariant
 
 from py3plex.logging_config import get_logger
 
@@ -47,6 +60,11 @@ from .HINMINE.decomposition import hinmine_decompose  # decompose the graph
 from .HINMINE.decomposition import hinmine_get_cycles
 from .HINMINE.IO import load_hinmine_object  # parse the graph
 from .nx_compat import nx_from_scipy_sparse_matrix, nx_info, nx_to_scipy_sparse_matrix
+from .types import CoreNetwork, EdgeWithData, EdgeWithoutData, LayerGraph, NodeId, NodeWithData
+from py3plex._numeric_types import NumericArray, SparseMatrix
+
+if TYPE_CHECKING:
+    from networkx.classes.reportviews import NodeView
 
 # Optional Ricci curvature support
 try:
@@ -331,7 +349,9 @@ def _visualize_hairball_style(network_obj, axis, legend, show):
     return ax
 
 
-def _encode_multilayer_network(core_network, directed):
+def _encode_multilayer_network(
+    core_network: "LayerGraph[NodeId]", directed: bool
+) -> "Tuple[SparseMatrix, NodeView[int, Dict[str, object]]]":
     """Helper function to encode multilayer network to numeric format.
 
     Args:
@@ -418,7 +438,7 @@ def _encode_multiplex_network(core_network):
     return nx_to_scipy_sparse_matrix(core_network, nodelist=node_order), node_order
 
 
-class multi_layer_network:
+class multi_layer_network(Generic[NodeId]):
     """Main class for multilayer network analysis and manipulation.
 
     This class provides a comprehensive toolkit for creating, analyzing, and
@@ -554,11 +574,13 @@ class multi_layer_network:
         self.coupling_weight: Union[int, float] = coupling_weight
         self.layer_name_map: Dict[str, int] = {}
         self.layer_inverse_name_map: Dict[int, str] = {}
-        self.core_network: Optional[Union[nx.MultiGraph, nx.MultiDiGraph]] = None
+        self.core_network: Optional[CoreNetwork] = None
         self.directed: bool = directed
-        self.node_order_in_matrix: Optional[List[Any]] = None
+        self.node_order_in_matrix: Optional[
+            Union[List[NodeId], "NodeView[int, Dict[str, object]]"]
+        ] = None
         self.dummy_layer: str = dummy_layer
-        self.numeric_core_network: Optional[Any] = None
+        self.numeric_core_network: Optional[SparseMatrix] = None
         self.labels: Optional[Any] = None
         self.embedding: Optional[Any] = None
         self.verbose: bool = verbose
@@ -720,7 +742,7 @@ class multi_layer_network:
         # Otherwise treat as a node
         return self.core_network.has_node(item)
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[NodeId]:
         """Iterate over nodes in the network.
 
         Yields:
@@ -799,7 +821,7 @@ class multi_layer_network:
             return 0
 
     @property
-    def layers(self) -> List[Any]:
+    def layers(self) -> List[Hashable]:
         """List of unique layer identifiers in the network.
 
         Comparable identifiers are sorted. Otherwise, layers retain their
@@ -820,12 +842,12 @@ class multi_layer_network:
         if self.core_network is None:
             return []
         try:
-            unique_layers = dict.fromkeys(
+            unique_layers: Dict[Hashable, None] = dict.fromkeys(
                 n[1] for n in self.core_network.nodes()
                 if isinstance(n, tuple) and len(n) >= 2
             )
             try:
-                return sorted(unique_layers)
+                return sorted(unique_layers)  # type: ignore[type-var]
             except TypeError:
                 return list(unique_layers)
         except (TypeError, IndexError):
@@ -893,7 +915,7 @@ class multi_layer_network:
         network_type: str = "multilayer",
         directed: bool = False,
         input_type: str = "dict",
-    ) -> "multi_layer_network":
+    ) -> "multi_layer_network[NodeId]":
         """Create a multilayer network directly from a list of edges.
 
         This is a convenience factory method that creates a network and populates
@@ -962,7 +984,7 @@ class multi_layer_network:
         directed: Optional[bool] = None,
         input_type: str = "gml",
         label_delimiter: str = "---",
-    ) -> "multi_layer_network":
+    ) -> "multi_layer_network[NodeId]":
         """Load a network from file.
 
         This method loads and prepares a given network. The behavior depends on
@@ -1682,7 +1704,7 @@ class multi_layer_network:
 
     @classmethod
     def from_networkx(cls, G: nx.Graph, network_type: str = "multilayer",
-                     directed: Optional[bool] = None) -> "multi_layer_network":
+                     directed: Optional[bool] = None) -> "multi_layer_network[NodeId]":
         """Create a multi_layer_network from a NetworkX graph.
 
         This class method converts a NetworkX graph into a py3plex multi_layer_network.
@@ -2007,7 +2029,24 @@ class multi_layer_network:
 
         return flat_graph
 
-    def get_edges(self, data: bool = False, multiplex_edges: bool = False) -> Any:
+    @overload
+    def get_edges(
+        self, data: Literal[False] = False, multiplex_edges: bool = False
+    ) -> Iterator[EdgeWithoutData[NodeId]]: ...
+
+    @overload
+    def get_edges(
+        self, data: Literal[True], multiplex_edges: bool = False
+    ) -> Iterator[EdgeWithData[NodeId]]: ...
+
+    @overload
+    def get_edges(
+        self, data: bool, multiplex_edges: bool = False
+    ) -> Iterator[Union[EdgeWithoutData[NodeId], EdgeWithData[NodeId]]]: ...
+
+    def get_edges(
+        self, data: bool = False, multiplex_edges: bool = False
+    ) -> Iterator[Union[EdgeWithoutData[NodeId], EdgeWithData[NodeId]]]:
         """Iterate over edges in the network.
 
         This method behaves differently based on the network_type:
@@ -2075,7 +2114,18 @@ class multi_layer_network:
                 f"multi_layer_network(network_type='multilayer')"
             )
 
-    def get_nodes(self, data: bool = False) -> Any:
+    @overload
+    def get_nodes(self, data: Literal[False] = False) -> Iterator[NodeId]: ...
+
+    @overload
+    def get_nodes(self, data: Literal[True]) -> Iterator[NodeWithData[NodeId]]: ...
+
+    @overload
+    def get_nodes(self, data: bool) -> Iterator[Union[NodeId, NodeWithData[NodeId]]]: ...
+
+    def get_nodes(
+        self, data: bool = False
+    ) -> Iterator[Union[NodeId, NodeWithData[NodeId]]]:
         """A method for obtaining a network's nodes
 
         Args:
@@ -2794,7 +2844,7 @@ class multi_layer_network:
         if self.core_network is None:
             self.core_network = self._create_graph()
 
-    def _create_graph(self, multi: bool = True) -> Union[nx.Graph, nx.DiGraph, nx.MultiGraph, nx.MultiDiGraph]:
+    def _create_graph(self, multi: bool = True) -> "LayerGraph[NodeId]":
         """Create an appropriate graph type based on network settings.
 
         Args:
@@ -3016,7 +3066,7 @@ class multi_layer_network:
         self,
         edge_dict_list: Union[List[Dict], List[List], Tuple],
         input_type: str = "dict",
-    ) -> "multi_layer_network":
+    ) -> "multi_layer_network[NodeId]":
         """Add edges to the multilayer network.
 
         This method supports multiple input formats for specifying edges between nodes
@@ -3155,7 +3205,7 @@ class multi_layer_network:
 
     def add_nodes(
         self, node_dict_list: Union[List[Dict], Dict], input_type: str = "dict"
-    ) -> "multi_layer_network":
+    ) -> "multi_layer_network[NodeId]":
         """Add nodes to the multilayer network.
 
         Nodes in a multilayer network are identified by both their ID and the layer
@@ -3265,7 +3315,7 @@ class multi_layer_network:
 
         pass
 
-    def get_tensor(self, sparsity_type="bsr"):
+    def get_tensor(self, sparsity_type: str = "bsr") -> SparseMatrix:
         """Get sparse tensor representation of the multilayer network.
 
         Returns the supra-adjacency matrix in the specified sparse format.
@@ -3297,6 +3347,7 @@ class multi_layer_network:
         """
         if self.numeric_core_network is None:
             self._encode_to_numeric()
+        assert self.numeric_core_network is not None
 
         # Get the sparse matrix
         sparse_matrix = self.numeric_core_network
@@ -3308,7 +3359,8 @@ class multi_layer_network:
                 try:
                     convert_method = getattr(sparse_matrix, method_name, None)
                     if convert_method:
-                        return convert_method()
+                        converted: SparseMatrix = convert_method()
+                        return converted
                     else:
                         import warnings
                         warnings.warn(
@@ -3340,7 +3392,7 @@ class multi_layer_network:
 
         return sparse_matrix
 
-    def _encode_to_numeric(self):
+    def _encode_to_numeric(self) -> None:
         """Encode network to numeric format for matrix operations.
 
         Converts the network structure to numeric matrices. For multilayer networks,
@@ -3356,7 +3408,7 @@ class multi_layer_network:
                 self.core_network
             )
 
-    def get_supra_adjacency_matrix(self, mtype="sparse"):
+    def get_supra_adjacency_matrix(self, mtype: str = "sparse") -> Union[SparseMatrix, NumericArray]:
         """
         Get sparse representation of the supra matrix.
 
@@ -3373,6 +3425,7 @@ class multi_layer_network:
 
         if self.numeric_core_network is None:
             self._encode_to_numeric()
+        assert self.numeric_core_network is not None
 
         # Calculate and warn about memory usage for dense matrices
         if mtype == "dense":

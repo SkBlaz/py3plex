@@ -7,9 +7,17 @@ import logging
 import pathlib
 from datetime import datetime, timezone
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional, Protocol, Sequence, runtime_checkable
+from typing import TYPE_CHECKING, Any, Dict, Hashable, List, Optional, Protocol, Sequence, Tuple, runtime_checkable
 
 import numpy as np
+
+if TYPE_CHECKING:
+    import pandas as pd
+    from numpy.typing import NDArray
+
+    Float32Array = NDArray[np.float32]
+else:
+    Float32Array = np.ndarray
 
 logger = logging.getLogger(__name__)
 
@@ -50,8 +58,8 @@ class EmbeddingResult:
 
     def __init__(
         self,
-        matrix: np.ndarray,
-        item_ids: List[Any],
+        matrix: object,
+        item_ids: Sequence[Hashable],
         method: str,
         meta: Optional[Dict[str, Any]] = None,
     ) -> None:
@@ -71,12 +79,12 @@ class EmbeddingResult:
         self.meta.setdefault(
             "creation_time", datetime.now(timezone.utc).isoformat()
         )
-        self._index: Dict[Any, int] = {nid: i for i, nid in enumerate(self.item_ids)}
+        self._index: Dict[Hashable, int] = {nid: i for i, nid in enumerate(self.item_ids)}
         self._vector_index: Any = None
         self._vector_index_backend: Optional[str] = None
 
     @staticmethod
-    def _coerce_matrix(matrix: Any) -> np.ndarray:
+    def _coerce_matrix(matrix: Any) -> Float32Array:
         """Normalize embedding matrix to numpy float32."""
         if hasattr(matrix, "detach") and hasattr(matrix, "cpu"):
             matrix = matrix.detach().cpu().numpy()
@@ -96,20 +104,20 @@ class EmbeddingResult:
         return self.matrix.shape[0]
 
     @property
-    def vectors(self) -> Dict[Any, np.ndarray]:
+    def vectors(self) -> Dict[Hashable, Float32Array]:
         """Dictionary mapping item id -> embedding vector."""
         return {nid: self.matrix[i] for i, nid in enumerate(self.item_ids)}
 
     @property
-    def nodes(self) -> List[Any]:
+    def nodes(self) -> List[Hashable]:
         """Alias for item identifiers."""
         return list(self.item_ids)
 
     @property
-    def layers(self) -> List[Any]:
+    def layers(self) -> List[Hashable]:
         """Unique layer ids in stable order."""
-        seen = set()
-        ordered: List[Any] = []
+        seen: set[Hashable] = set()
+        ordered: List[Hashable] = []
         for item in self.expand_layers():
             layer = item[1]
             if layer not in seen:
@@ -122,23 +130,25 @@ class EmbeddingResult:
         """Alias for embedding dimensionality."""
         return self.dim
 
-    def __getitem__(self, item: Any) -> np.ndarray:
+    def __getitem__(self, item: Hashable) -> Float32Array:
         return self.get_embedding(item)
 
-    def norms(self) -> np.ndarray:
-        return np.linalg.norm(self.matrix, axis=1)
+    def norms(self) -> Float32Array:
+        norms: Float32Array = np.linalg.norm(self.matrix, axis=1)
+        return norms
 
-    def get_embedding(self, item: Any) -> np.ndarray:
+    def get_embedding(self, item: Hashable) -> Float32Array:
         """Get vector for item id."""
         if item not in self._index:
             raise KeyError(f"Item {item!r} not found in embedding.")
-        return self.matrix[self._index[item]]
+        vector: Float32Array = self.matrix[self._index[item]]
+        return vector
 
-    def to_numpy(self) -> np.ndarray:
+    def to_numpy(self) -> Float32Array:
         """Return embedding matrix."""
         return self.matrix
 
-    def to_pandas(self):
+    def to_pandas(self) -> pd.DataFrame:
         """Convert embeddings to a pandas DataFrame."""
         import pandas as pd
 
@@ -200,7 +210,7 @@ class EmbeddingResult:
             raise ValueError("to_parquet() requires a '.parquet' output path.")
         self.save(path)
 
-    def similarity(self, node_a: Any, node_b: Any, metric: str = "cosine") -> float:
+    def similarity(self, node_a: Hashable, node_b: Hashable, metric: str = "cosine") -> float:
         """Compute pairwise similarity/distance between two vectors."""
         va = self.get_embedding(node_a)
         vb = self.get_embedding(node_b)
@@ -216,11 +226,11 @@ class EmbeddingResult:
             f"Unknown metric '{metric}'. Expected one of: cosine, dot, euclidean."
         )
 
-    def distance(self, node_a: Any, node_b: Any, metric: str = "euclidean") -> float:
+    def distance(self, node_a: Hashable, node_b: Hashable, metric: str = "euclidean") -> float:
         """Distance convenience wrapper."""
         return self.similarity(node_a, node_b, metric=metric)
 
-    def knn(self, node: Any, k: int = 10, metric: str = "cosine") -> List[tuple]:
+    def knn(self, node: Hashable, k: int = 10, metric: str = "cosine") -> List[Tuple[Hashable, float]]:
         """Return k nearest neighbors as (node_id, score)."""
         if self._vector_index is not None and self._vector_index_backend is not None:
             indexed = self._knn_from_index(node=node, k=k, metric=metric)
@@ -260,15 +270,15 @@ class EmbeddingResult:
             f"Unknown metric '{metric}'. Expected one of: cosine, dot, euclidean."
         )
 
-    def most_similar(self, node: Any, k: int = 10) -> List[tuple]:
+    def most_similar(self, node: Hashable, k: int = 10) -> List[Tuple[Hashable, float]]:
         """Alias for :meth:`knn` with cosine similarity."""
         return self.knn(node=node, k=k, metric="cosine")
 
     def similarity_matrix(
         self,
-        nodes: Optional[Sequence[Any]] = None,
+        nodes: Optional[Sequence[Hashable]] = None,
         metric: str = "cosine",
-    ) -> np.ndarray:
+    ) -> Float32Array:
         """Compute pairwise similarity/distance matrix."""
         if nodes is None:
             matrix = self.matrix
@@ -277,21 +287,23 @@ class EmbeddingResult:
         if metric == "cosine":
             norms = np.linalg.norm(matrix, axis=1, keepdims=True)
             normalized = matrix / np.maximum(norms, 1e-12)
-            return normalized @ normalized.T
+            similarities: Float32Array = normalized @ normalized.T
+            return similarities
         if metric == "dot":
             return matrix @ matrix.T
         if metric == "euclidean":
             diff = matrix[:, None, :] - matrix[None, :, :]
-            return np.linalg.norm(diff, axis=2)
+            distances: Float32Array = np.linalg.norm(diff, axis=2)
+            return distances
         raise ValueError(
             f"Unknown metric '{metric}'. Expected one of: cosine, dot, euclidean."
         )
 
-    def subset(self, nodes: Sequence[Any]) -> "EmbeddingResult":
+    def subset(self, nodes: Sequence[Hashable]) -> "EmbeddingResult":
         """Return a subset of embeddings by id."""
         return self.reorder(list(nodes))
 
-    def cluster(self, method: str = "kmeans", k: int = 10) -> Dict[Any, int]:
+    def cluster(self, method: str = "kmeans", k: int = 10) -> Dict[Hashable, int]:
         """Cluster embedding vectors and return node -> cluster mapping."""
         if self.n_items == 0:
             return {}
@@ -435,7 +447,7 @@ class EmbeddingResult:
         self._vector_index_backend = "sklearn"
         return self
 
-    def _knn_from_index(self, node: Any, k: int, metric: str) -> Optional[List[tuple]]:
+    def _knn_from_index(self, node: Hashable, k: int, metric: str) -> Optional[List[Tuple[Hashable, float]]]:
         """Attempt index-backed knn lookup."""
         if self._vector_index_backend is None:
             return None
@@ -443,7 +455,7 @@ class EmbeddingResult:
         n_candidates = max(int(k), 0) + 1
         if self._vector_index_backend == "hnswlib":
             labels, distances = self._vector_index.knn_query(q, k=n_candidates)
-            results: List[tuple] = []
+            results: List[Tuple[Hashable, float]] = []
             for idx, dist in zip(labels[0], distances[0]):
                 item = self.item_ids[int(idx)]
                 if item == node:
@@ -488,7 +500,7 @@ class EmbeddingResult:
             return results[: max(int(k), 0)]
         return None
 
-    def reorder(self, ids: List[Any]) -> "EmbeddingResult":
+    def reorder(self, ids: List[Hashable]) -> "EmbeddingResult":
         id_to_idx = {iid: i for i, iid in enumerate(self.item_ids)}
         try:
             indices = [id_to_idx[iid] for iid in ids]
@@ -620,9 +632,9 @@ class EmbeddingResult:
             f"Unsupported embedding format '{suffix}'. Expected parquet, arrow, or npz/npy."
         )
 
-    def flatten_nodes(self) -> List[Any]:
+    def flatten_nodes(self) -> List[Hashable]:
         """Return base node identifiers without layer information."""
-        nodes: List[Any] = []
+        nodes: List[Hashable] = []
         for item in self.item_ids:
             if isinstance(item, tuple) and len(item) == 2:
                 nodes.append(item[0])
@@ -630,9 +642,9 @@ class EmbeddingResult:
                 nodes.append(item)
         return nodes
 
-    def expand_layers(self) -> List[tuple]:
+    def expand_layers(self) -> List[Tuple[Hashable, Optional[Hashable]]]:
         """Return identifiers in canonical ``(node, layer)`` form."""
-        expanded: List[tuple] = []
+        expanded: List[Tuple[Hashable, Optional[Hashable]]] = []
         for item in self.item_ids:
             if isinstance(item, tuple) and len(item) == 2:
                 expanded.append(item)
@@ -640,17 +652,17 @@ class EmbeddingResult:
                 expanded.append((item, None))
         return expanded
 
-    def group_by_node(self) -> Dict[Any, List[Any]]:
+    def group_by_node(self) -> Dict[Hashable, List[Hashable]]:
         """Group identifiers by base node id."""
-        grouped: Dict[Any, List[Any]] = {}
+        grouped: Dict[Hashable, List[Hashable]] = {}
         for item in self.item_ids:
             node = item[0] if isinstance(item, tuple) and len(item) == 2 else item
             grouped.setdefault(node, []).append(item)
         return grouped
 
-    def group_by_layer(self) -> Dict[Any, List[Any]]:
+    def group_by_layer(self) -> Dict[Hashable, List[Hashable]]:
         """Group identifiers by layer id."""
-        grouped: Dict[Any, List[Any]] = {}
+        grouped: Dict[Hashable, List[Hashable]] = {}
         for item in self.item_ids:
             layer = item[1] if isinstance(item, tuple) and len(item) == 2 else None
             grouped.setdefault(layer, []).append(item)

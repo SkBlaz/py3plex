@@ -21,8 +21,12 @@ Model:
 
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Optional, Any
+from typing import Callable, Dict, List, Optional, SupportsIndex, Tuple, TypedDict, Union
 import warnings
+
+from py3plex._numeric_types import (
+    BoolArray, FloatArray, IntArray, NumericArray, NumericScalar, RealArray, Score, SparseMatrix,
+)
 
 try:
     import numpy as np
@@ -41,6 +45,33 @@ except ImportError:
     warnings.warn("scipy not available, SIR epidemic simulator will not work", stacklevel=2)
 
 
+class EpidemicMeta(TypedDict, total=False):
+    N: int
+    L: int
+    dt: float
+    steps: int
+    t_max: float
+    final_time: float
+    rng_seed: int
+    beta: Union[float, List[float]]
+    gamma: Union[float, List[float]]
+    layer_weights: Optional[List[float]]
+    import_rate: Union[Score, Callable[[float], Score], Callable[[int], Score]]
+
+
+class EpidemicSummary(TypedDict, total=False):
+    peak_prevalence: int
+    peak_time: float
+    attack_rate: float
+    time_to_extinction: Optional[float]
+    total_infections: int
+    layer_contributions: List[float]
+    duration: float
+
+
+EpidemicEvent = Tuple[Score, str, int, Optional[SupportsIndex]]
+
+
 @dataclass
 class EpidemicResult:
     """
@@ -56,27 +87,27 @@ class EpidemicResult:
         events: Optional list of tuples (t, event_type, node_id, layer_or_None) if requested
         meta: Dictionary with simulation metadata (parameters, N, L, dt/t_max, rng_seed)
     """
-    times: Any  # np.ndarray when available
-    S: Any  # np.ndarray when available
-    I: Any  # np.ndarray when available
-    R: Any  # np.ndarray when available
-    states: Optional[Any] = None  # np.ndarray when available
-    incidence_by_layer: Optional[Any] = None  # np.ndarray when available
-    events: Optional[list] = None
-    meta: dict = None
+    times: RealArray
+    S: IntArray
+    I: IntArray
+    R: IntArray
+    states: Optional[NumericArray] = None
+    incidence_by_layer: Optional[NumericArray] = None
+    events: Optional[List[EpidemicEvent]] = None
+    meta: Optional[EpidemicMeta] = None
 
 
 def simulate_sir_multiplex_discrete(
-    A_layers: list,  # scipy.sparse.csr_matrix when available
-    beta,  # np.ndarray | float when available
-    gamma,  # np.ndarray | float when available
+    A_layers: List[SparseMatrix],
+    beta: object,
+    gamma: object,
     *,
-    layer_weights: Optional = None,  # np.ndarray when available
+    layer_weights: object = None,
     dt: float = 1.0,
     steps: int = 100,
-    initial_state: Optional = None,  # np.ndarray when available
-    initial_infected: Optional = None,  # np.ndarray when available
-    import_rate = 0.0,  # float | Callable[[int], float]
+    initial_state: object = None,
+    initial_infected: object = None,
+    import_rate: Union[Score, Callable[[int], Score]] = 0.0,
     rng_seed: int = 0,
     return_event_log: bool = False,
     return_layer_incidence: bool = False
@@ -140,6 +171,7 @@ def simulate_sir_multiplex_discrete(
     X = _init_states(N, initial_state, initial_infected, rng)
 
     # Process layer weights
+    w: FloatArray
     if layer_weights is None:
         w = np.ones(L, dtype=float)
     else:
@@ -150,6 +182,7 @@ def simulate_sir_multiplex_discrete(
             raise ValueError("layer_weights must be non-negative")
 
     # Process beta
+    beta_arr: FloatArray
     if np.isscalar(beta):
         beta_arr = np.full(L, float(beta), dtype=float)
     else:
@@ -160,6 +193,7 @@ def simulate_sir_multiplex_discrete(
         raise ValueError("beta must be non-negative")
 
     # Process gamma
+    gamma_arr: FloatArray
     if np.isscalar(gamma):
         gamma_arr = np.full(N, float(gamma), dtype=float)
     else:
@@ -171,11 +205,11 @@ def simulate_sir_multiplex_discrete(
 
     # Storage
     times = np.arange(0, (steps + 1) * dt, dt)
-    S_hist = []
-    I_hist = []
-    R_hist = []
-    layer_inc = [] if return_layer_incidence else None
-    events = [] if return_event_log else None
+    S_hist: List[np.int_] = []
+    I_hist: List[np.int_] = []
+    R_hist: List[np.int_] = []
+    layer_inc: Optional[List[NumericArray]] = [] if return_layer_incidence else None
+    events: Optional[List[EpidemicEvent]] = [] if return_event_log else None
 
     # Record initial state
     S_hist.append(np.sum(X == 0))
@@ -185,12 +219,12 @@ def simulate_sir_multiplex_discrete(
     # Simulation loop
     for k in range(steps):
         # Current infected nodes as float array for matrix multiplication
-        infected = (X == 1).astype(float)
+        infected: FloatArray = (X == 1).astype(float)
 
         # Compute per-layer force of infection
         # λ_{i,α} = β_α * w_α * Σ_j A^{(α)}_{j i} * I_j
         # Note: A.T @ infected gives incoming edges (j->i transmission)
-        lambdas = []
+        lambdas: List[NumericArray] = []
         for alpha in range(L):
             lam_alpha = beta_arr[alpha] * w[alpha] * (A_layers[alpha].T @ infected)
             lambdas.append(lam_alpha)
@@ -256,7 +290,7 @@ def simulate_sir_multiplex_discrete(
                 events.append((t_next, "recovery", int(i), None))
 
     # Prepare results
-    meta = {
+    meta: EpidemicMeta = {
         "N": N,
         "L": L,
         "dt": dt,
@@ -283,15 +317,15 @@ def simulate_sir_multiplex_discrete(
 
 
 def simulate_sir_multiplex_gillespie(
-    A_layers: list,  # scipy.sparse.csr_matrix when available
-    beta,  # np.ndarray | float when available
-    gamma,  # np.ndarray | float when available
+    A_layers: List[SparseMatrix],
+    beta: object,
+    gamma: object,
     *,
-    layer_weights: Optional = None,  # np.ndarray when available
+    layer_weights: object = None,
     t_max: float = 100.0,
-    initial_state: Optional = None,  # np.ndarray when available
-    initial_infected: Optional = None,  # np.ndarray when available
-    import_rate = 0.0,  # float | Callable[[float], float]
+    initial_state: object = None,
+    initial_infected: object = None,
+    import_rate: Union[Score, Callable[[float], Score]] = 0.0,
     rng_seed: int = 0,
     return_event_log: bool = True,
     return_layer_incidence: bool = False
@@ -353,6 +387,7 @@ def simulate_sir_multiplex_gillespie(
     X = _init_states(N, initial_state, initial_infected, rng)
 
     # Process layer weights
+    w: FloatArray
     if layer_weights is None:
         w = np.ones(L, dtype=float)
     else:
@@ -363,6 +398,7 @@ def simulate_sir_multiplex_gillespie(
             raise ValueError("layer_weights must be non-negative")
 
     # Process beta
+    beta_arr: FloatArray
     if np.isscalar(beta):
         beta_arr = np.full(L, float(beta), dtype=float)
     else:
@@ -373,6 +409,7 @@ def simulate_sir_multiplex_gillespie(
         raise ValueError("beta must be non-negative")
 
     # Process gamma
+    gamma_arr: FloatArray
     if np.isscalar(gamma):
         gamma_arr = np.full(N, float(gamma), dtype=float)
     else:
@@ -384,10 +421,10 @@ def simulate_sir_multiplex_gillespie(
 
     # Precompute neighbor lists for efficient incremental updates
     # neighbors[alpha][i] = list of nodes j with edge j->i in layer alpha
-    neighbors = []
+    neighbors: List[List[List[Tuple[SupportsIndex, NumericScalar]]]] = []
     for alpha in range(L):
         A_csc = A_layers[alpha].tocsc()  # Column-sparse for efficient column access
-        layer_neighbors = []
+        layer_neighbors: List[List[Tuple[SupportsIndex, NumericScalar]]] = []
         for i in range(N):
             # Get indices of non-zero entries in column i (incoming edges)
             col_indices = A_csc.indices[A_csc.indptr[i]:A_csc.indptr[i+1]]
@@ -400,13 +437,13 @@ def simulate_sir_multiplex_gillespie(
     S_hist = [np.sum(X == 0)]
     I_hist = [np.sum(X == 1)]
     R_hist = [np.sum(X == 2)]
-    events = [] if return_event_log else None
-    layer_inc = dict.fromkeys(range(L), 0) if return_layer_incidence else None
-    layer_inc_hist = [] if return_layer_incidence else None
+    events: Optional[List[EpidemicEvent]] = [] if return_event_log else None
+    layer_inc: Optional[Dict[SupportsIndex, int]] = dict.fromkeys(range(L), 0) if return_layer_incidence else None
+    layer_inc_hist: Optional[List[List[int]]] = [] if return_layer_incidence else None
 
     # Initialize infection rates per node
     # λ_i = Σ_α β_α w_α Σ_{j∈I} A^{(α)}_{j i}
-    lambda_i = np.zeros(N, dtype=float)
+    lambda_i: FloatArray = np.zeros(N, dtype=float)
     for i in range(N):
         if X[i] == 0:  # Susceptible
             for alpha in range(L):
@@ -473,7 +510,7 @@ def simulate_sir_multiplex_gillespie(
             i = rng.choice(susceptible_nodes, p=probs)
 
             # Determine which layer caused the infection (for attribution)
-            layer_probs = np.zeros(L)
+            layer_probs: FloatArray = np.zeros(L)
             for alpha in range(L):
                 for j, weight in neighbors[alpha][i]:
                     if X[j] == 1:
@@ -580,7 +617,7 @@ def simulate_sir_multiplex_gillespie(
             layer_inc_hist.append([layer_inc[alpha] for alpha in range(L)])
 
     # Prepare results
-    meta = {
+    meta: EpidemicMeta = {
         "N": N,
         "L": L,
         "t_max": t_max,
@@ -607,10 +644,10 @@ def simulate_sir_multiplex_gillespie(
 
 
 def basic_reproduction_number(
-    A_layers: list,  # scipy.sparse.csr_matrix when available
-    beta,  # np.ndarray | float when available
+    A_layers: List[SparseMatrix],
+    beta: object,
     gamma: float,
-    layer_weights: Optional = None  # np.ndarray when available
+    layer_weights: object = None
 ) -> float:
     """
     Compute basic reproduction number R0 as a proxy using spectral radius.
@@ -643,11 +680,13 @@ def basic_reproduction_number(
     N = A_layers[0].shape[0]
 
     # Process inputs
+    beta_arr: FloatArray
     if np.isscalar(beta):
         beta_arr = np.full(L, float(beta))
     else:
         beta_arr = np.asarray(beta, dtype=float)
 
+    w: FloatArray
     if layer_weights is None:
         w = np.ones(L)
     else:
@@ -655,7 +694,7 @@ def basic_reproduction_number(
 
     # Compute weighted sum of adjacency matrices
     # M = Σ_α (β_α w_α / γ) A^{(α)}
-    M = scipy.sparse.csr_matrix((N, N), dtype=float)
+    M: SparseMatrix = scipy.sparse.csr_matrix((N, N), dtype=float)
     for alpha in range(L):
         M = M + (beta_arr[alpha] * w[alpha] / gamma) * A_layers[alpha]
 
@@ -678,7 +717,7 @@ def basic_reproduction_number(
     return float(R0)
 
 
-def summarize(result: EpidemicResult) -> dict:
+def summarize(result: EpidemicResult) -> EpidemicSummary:
     """
     Compute summary statistics from an epidemic simulation result.
 
@@ -694,7 +733,7 @@ def summarize(result: EpidemicResult) -> dict:
         - total_infections: Total number of infections
         - layer_contributions: If available, proportion of infections per layer
     """
-    summary = {}
+    summary: EpidemicSummary = {}
 
     # Peak prevalence
     peak_idx = np.argmax(result.I)
@@ -732,10 +771,10 @@ def summarize(result: EpidemicResult) -> dict:
 
 def _init_states(
     N: int,
-    initial_state: Optional[np.ndarray],
-    initial_infected: Optional[np.ndarray],
+    initial_state: object,
+    initial_infected: object,
     rng: np.random.Generator
-) -> np.ndarray:
+) -> IntArray:
     """
     Initialize node states for simulation.
 
@@ -754,7 +793,7 @@ def _init_states(
         State array of length N with values {0, 1, 2}
     """
     if initial_state is not None:
-        X = np.asarray(initial_state, dtype=int)
+        X: IntArray = np.asarray(initial_state, dtype=int)
         if X.shape != (N,):
             raise ValueError(f"initial_state must have length {N}, got {X.shape}")
         if not np.all(np.isin(X, [0, 1, 2])):
@@ -762,11 +801,11 @@ def _init_states(
         return X
 
     if initial_infected is not None:
-        initial_infected = np.asarray(initial_infected, dtype=bool)
-        if initial_infected.shape != (N,):
-            raise ValueError(f"initial_infected must have length {N}, got {initial_infected.shape}")
+        infected_mask: BoolArray = np.asarray(initial_infected, dtype=bool)
+        if infected_mask.shape != (N,):
+            raise ValueError(f"initial_infected must have length {N}, got {infected_mask.shape}")
         X = np.zeros(N, dtype=int)
-        X[initial_infected] = 1
+        X[infected_mask] = 1
         if not np.any(X == 1):
             raise ValueError("initial_infected must have at least one True value")
         return X

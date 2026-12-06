@@ -4,6 +4,8 @@ Main learner class.
 @author: anze.vavpetic@ijs.si
 """
 
+from typing import Any, Iterable, Optional
+
 
 class BottomUpLearner:
     """
@@ -15,8 +17,15 @@ class BottomUpLearner:
     Default = "default"
 
     def __init__(
-        self, kb, n=None, min_sup=1, sim=1, depth=4, target=None, use_negations=False
-    ):
+        self,
+        kb: Any,
+        n: Optional[int] = None,
+        min_sup: int = 1,
+        sim: float = 1,
+        depth: int = 4,
+        target: Any = None,
+        use_negations: bool = False,
+    ) -> None:
         self.kb = kb
         self.n = n  # Beam length
         self.min_sup = min_sup
@@ -34,7 +43,7 @@ class BottomUpLearner:
         self.pruned_superclasses_closure = self._pruned_superclasses()
         self.implicit_roots = self._implicit_roots()
 
-    def _pruned_subclasses(self):
+    def _pruned_subclasses(self) -> dict[Any, Any]:
         def min_sup(pred):
             return self.kb.n_members(pred) >= self.min_sup
 
@@ -45,7 +54,7 @@ class BottomUpLearner:
 
         return pruned_subclasses
 
-    def _pruned_superclasses(self):
+    def _pruned_superclasses(self) -> dict[Any, Any]:
         def min_sup(pred):
             return self.kb.n_members(pred) >= self.min_sup
 
@@ -56,7 +65,7 @@ class BottomUpLearner:
 
         return pruned_superclasses
 
-    def _implicit_roots(self):
+    def _implicit_roots(self) -> set[Any]:
         implicit_roots = set()
         n_examples = self.kb.n_examples()
         for pred in self.kb.predicates:
@@ -65,16 +74,16 @@ class BottomUpLearner:
 
         return implicit_roots
 
-    def get_subclasses(self, pred):
+    def get_subclasses(self, pred: Any) -> Iterable[Any]:
         return self.pruned_subclasses[pred.label]
 
-    def get_superclasses(self, pred):
+    def get_superclasses(self, pred: Any) -> Iterable[Any]:
         return self.pruned_superclasses_closure[pred]
 
-    def is_implicit_root(self, pred):
+    def is_implicit_root(self, pred: Any) -> bool:
         return pred in self.implicit_roots
 
-    def induce(self):
+    def induce(self) -> None:
         """
         Induces rules for the given knowledge base.
         """

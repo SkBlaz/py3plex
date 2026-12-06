@@ -6,11 +6,12 @@ query parameters.
 """
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any, Dict, Generic, List, Mapping, Optional
+from py3plex.core.types import GraphProvider, NodeId
 
 
 @dataclass
-class DSLExecutionContext:
+class DSLExecutionContext(Generic[NodeId]):
     """Execution context passed to DSL operators.
 
     This context object provides operators with access to the network,
@@ -24,14 +25,14 @@ class DSLExecutionContext:
         cache: Cache for expensive operations (e.g., auto community detection)
         debug_counters: Counters for testing and debugging
     """
-    graph: Any
+    graph: GraphProvider[NodeId]
     current_layers: Optional[List[str]] = None
     current_nodes: Optional[List[Any]] = None
     params: Mapping[str, Any] = None
     cache: Dict[str, Any] = field(default_factory=dict)
     debug_counters: Dict[str, int] = field(default_factory=dict)
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.params is None:
             self.params = {}
         if "autocommunity" not in self.cache:

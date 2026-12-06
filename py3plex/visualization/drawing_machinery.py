@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+
 import networkx as nx
 from networkx.drawing.layout import (
     circular_layout,
@@ -9,6 +13,17 @@ from networkx.drawing.layout import (
 )
 
 from py3plex.core.nx_compat import is_string_like
+from py3plex.core.types import LayerGraph, NodeId
+
+if TYPE_CHECKING:
+    import numpy as np
+    from numpy.typing import NDArray
+    from matplotlib.axes import Axes
+    from matplotlib.collections import LineCollection, PathCollection
+    from matplotlib.patches import FancyArrowPatch
+    from matplotlib.text import Text
+
+    PlotPositions = Mapping[NodeId, Union[Sequence[float], NDArray[np.generic]]]
 
 from ..logging_config import get_logger
 
@@ -30,7 +45,10 @@ __all__ = [
 ]
 
 
-def draw(G, pos=None, ax=None, **kwds):
+def draw(
+    G: LayerGraph[NodeId], pos: Optional[PlotPositions[NodeId]] = None,
+    ax: Optional[Axes] = None, **kwds: Any,
+) -> None:
     """Draw the graph G with Matplotlib.
 
     Draw the graph as a simple representation with no node
@@ -120,7 +138,10 @@ def draw(G, pos=None, ax=None, **kwds):
     return
 
 
-def draw_networkx(G, pos=None, arrows=True, with_labels=True, **kwds):
+def draw_networkx(
+    G: LayerGraph[NodeId], pos: Optional[PlotPositions[NodeId]] = None,
+    arrows: bool = True, with_labels: bool = True, **kwds: Any,
+) -> None:
     """Draw the graph G using Matplotlib.
 
     Draw the graph with Matplotlib with options for node positions,
@@ -271,9 +292,9 @@ def draw_networkx(G, pos=None, arrows=True, with_labels=True, **kwds):
 
 
 def draw_networkx_nodes(
-    G,
-    pos,
-    nodelist=None,
+    G: LayerGraph[NodeId],
+    pos: PlotPositions[NodeId],
+    nodelist: Optional[Sequence[NodeId]] = None,
     node_size=300,
     node_color="r",
     node_shape="o",
@@ -281,12 +302,12 @@ def draw_networkx_nodes(
     cmap=None,
     vmin=None,
     vmax=None,
-    ax=None,
+    ax: Optional[Axes] = None,
     linewidths=None,
     edgecolors=None,
     label=None,
     **kwds,
-):
+) -> Optional[PathCollection]:
     """Draw the nodes of the graph G.
 
     This draws only the nodes of the graph G.
@@ -414,9 +435,9 @@ def draw_networkx_nodes(
 
 
 def draw_networkx_edges(
-    G,
-    pos,
-    edgelist=None,
+    G: LayerGraph[NodeId],
+    pos: PlotPositions[NodeId],
+    edgelist: Optional[Sequence[Tuple[NodeId, NodeId]]] = None,
     width=1.0,
     edge_color="k",
     style="solid",
@@ -426,14 +447,14 @@ def draw_networkx_edges(
     edge_cmap=None,
     edge_vmin=None,
     edge_vmax=None,
-    ax=None,
-    arrows=True,
+    ax: Optional[Axes] = None,
+    arrows: bool = True,
     label=None,
     node_size=300,
-    nodelist=None,
+    nodelist: Optional[Sequence[NodeId]] = None,
     node_shape="o",
     **kwds,
-):
+) -> Optional[Union[LineCollection, List[FancyArrowPatch]]]:
     """Draw the edges of the graph G.
 
     This draws only the edges of the graph G.
@@ -711,18 +732,18 @@ def draw_networkx_edges(
 
 
 def draw_networkx_labels(
-    G,
-    pos,
-    labels=None,
+    G: LayerGraph[NodeId],
+    pos: PlotPositions[NodeId],
+    labels: Optional[Mapping[NodeId, object]] = None,
     font_size=1,
     font_color="k",
     font_family="sans-serif",
     font_weight="normal",
     alpha=1.0,
     bbox=None,
-    ax=None,
+    ax: Optional[Axes] = None,
     **kwds,
-):
+) -> Dict[NodeId, Text]:
     """Draw node labels on the graph G.
 
     Parameters
@@ -822,9 +843,9 @@ def draw_networkx_labels(
 
 
 def draw_networkx_edge_labels(
-    G,
-    pos,
-    edge_labels=None,
+    G: LayerGraph[NodeId],
+    pos: PlotPositions[NodeId],
+    edge_labels: Optional[Mapping[Tuple[NodeId, NodeId], object]] = None,
     label_pos=0.5,
     font_size=10,
     font_color="k",
@@ -832,10 +853,10 @@ def draw_networkx_edge_labels(
     font_weight="normal",
     alpha=1.0,
     bbox=None,
-    ax=None,
-    rotate=True,
+    ax: Optional[Axes] = None,
+    rotate: bool = True,
     **kwds,
-):
+) -> Dict[Tuple[NodeId, NodeId], Text]:
     """Draw edge labels.
 
     Parameters
@@ -975,7 +996,7 @@ def draw_networkx_edge_labels(
     return text_items
 
 
-def draw_circular(G, **kwargs):
+def draw_circular(G: LayerGraph[NodeId], **kwargs: Any) -> None:
     """Draw the graph G with a circular layout.
 
     Parameters
@@ -991,7 +1012,7 @@ def draw_circular(G, **kwargs):
     draw(G, circular_layout(G), **kwargs)
 
 
-def draw_kamada_kawai(G, **kwargs):
+def draw_kamada_kawai(G: LayerGraph[NodeId], **kwargs: Any) -> None:
     """Draw the graph G with a Kamada-Kawai force-directed layout.
 
     Parameters
@@ -1007,7 +1028,7 @@ def draw_kamada_kawai(G, **kwargs):
     draw(G, kamada_kawai_layout(G), **kwargs)
 
 
-def draw_random(G, **kwargs):
+def draw_random(G: LayerGraph[NodeId], **kwargs: Any) -> None:
     """Draw the graph G with a random layout.
 
     Parameters
@@ -1023,7 +1044,7 @@ def draw_random(G, **kwargs):
     draw(G, random_layout(G), **kwargs)
 
 
-def draw_spectral(G, **kwargs):
+def draw_spectral(G: LayerGraph[NodeId], **kwargs: Any) -> None:
     """Draw the graph G with a spectral layout.
 
     Parameters
@@ -1039,7 +1060,7 @@ def draw_spectral(G, **kwargs):
     draw(G, spectral_layout(G), **kwargs)
 
 
-def draw_spring(G, **kwargs):
+def draw_spring(G: LayerGraph[NodeId], **kwargs: Any) -> None:
     """Draw the graph G with a spring layout.
 
     Parameters
@@ -1055,7 +1076,7 @@ def draw_spring(G, **kwargs):
     draw(G, spring_layout(G), **kwargs)
 
 
-def draw_shell(G, **kwargs):
+def draw_shell(G: LayerGraph[NodeId], **kwargs: Any) -> None:
     """Draw networkx graph with shell layout.
 
     Parameters

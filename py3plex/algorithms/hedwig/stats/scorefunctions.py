@@ -5,17 +5,17 @@ Score function definitions.
 """
 
 from math import sqrt
+from typing import Any
 
-
-def z_score(rule):
+def z_score(rule: Any) -> float:
     return sqrt(rule.coverage) * (rule.mean - rule.kb.mean) / rule.kb.sd
 
 
-def t_score(rule):
+def t_score(rule: Any) -> float:
     return sqrt(rule.coverage) * (rule.mean - rule.kb.mean) / rule.sd
 
 
-def enrichment_score(rule):
+def enrichment_score(rule: Any) -> float:
     # The enrichment score of a rule covering all examples is 1
     if rule.coverage == rule.kb.n_examples():
         return 1.0
@@ -38,7 +38,7 @@ def enrichment_score(rule):
     return max_diff
 
 
-def wracc(rule):
+def wracc(rule: Any) -> float:
     nX = rule.coverage
     N = len(rule.kb.examples)
     nXY = rule.distribution[rule.target]
@@ -49,7 +49,7 @@ def wracc(rule):
         return 0
 
 
-def precision(rule):
+def precision(rule: Any) -> float:
     nX = rule.coverage
     nXY = rule.distribution[rule.target]
     if nX:
@@ -58,7 +58,7 @@ def precision(rule):
         return 0
 
 
-def chisq(rule):
+def chisq(rule: Any) -> float:
     N = len(rule.kb.examples)
     z = rule.distribution[rule.target] / float(N)
     x = rule.coverage / float(N)
@@ -69,7 +69,7 @@ def chisq(rule):
         return 0
 
 
-def lift(rule):
+def lift(rule: Any) -> float:
     nX = float(rule.coverage)
     N = float(len(rule.kb.examples))
     nXY = rule.distribution[rule.target]
@@ -81,7 +81,7 @@ def lift(rule):
         return 0
 
 
-def leverage(rule):
+def leverage(rule: Any) -> float:
     nX = float(rule.coverage)
     N = float(len(rule.kb.examples))
     nXY = rule.distribution[rule.target]
@@ -93,15 +93,15 @@ def leverage(rule):
         return 0
 
 
-def kaplan_meier_AUC(rule):
+def kaplan_meier_AUC(rule: Any) -> float:
     examples = rule.kb.bits_to_indices(rule.covered_examples)
     n_examples = float(len(examples))
 
     if n_examples == 0:
         return 0.0
 
-    def n_alive(examples, day):
-        def is_alive(ex):
+    def n_alive(examples: object, day: float) -> int:
+        def is_alive(ex: object) -> bool:
             return rule.kb.get_score(ex) > day
 
         return len(filter(is_alive, examples))
@@ -139,7 +139,7 @@ _bounds = {
 }
 
 
-def interesting(rule):
+def interesting(rule: Any) -> bool:
     """
     Checks if a given rule is interesting for the given score function
     """

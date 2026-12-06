@@ -11,26 +11,31 @@
 # Available under the GPLv3
 
 from math import sqrt
+from typing import Dict, List, SupportsIndex, Union
+
+import numpy as np
+
+from py3plex._numeric_types import Score
 
 
 # This will substitute for the nLayout object
 class Node:
-    def __init__(self):
-        self.mass = 0.0
-        self.old_dx = 0.0
-        self.old_dy = 0.0
-        self.dx = 0.0
-        self.dy = 0.0
-        self.x = 0.0
-        self.y = 0.0
+    def __init__(self) -> None:
+        self.mass: Score = 0.0
+        self.old_dx: Score = 0.0
+        self.old_dy: Score = 0.0
+        self.dx: Score = 0.0
+        self.dy: Score = 0.0
+        self.x: Score = 0.0
+        self.y: Score = 0.0
 
 
 # This is not in the original java code, but it makes it easier to deal with edges
 class Edge:
-    def __init__(self):
-        self.node1 = -1
-        self.node2 = -1
-        self.weight = 0.0
+    def __init__(self) -> None:
+        self.node1: SupportsIndex = -1
+        self.node2: SupportsIndex = -1
+        self.weight: Union[Score, np.bool_] = 0.0
 
 
 # Here are some functions from ForceFactory.java
@@ -39,13 +44,13 @@ class Edge:
 
 # Repulsion function.  `n1` and `n2` should be nodes.  This will
 # adjust the dx and dy values of `n1`  `n2`
-def linRepulsion(n1, n2, coefficient=0):
-    xDist = n1.x - n2.x
-    yDist = n1.y - n2.y
-    distance2 = xDist * xDist + yDist * yDist  # Distance squared
+def linRepulsion(n1: Node, n2: Node, coefficient: Score = 0) -> None:
+    xDist: Score = n1.x - n2.x
+    yDist: Score = n1.y - n2.y
+    distance2: Score = xDist * xDist + yDist * yDist  # Distance squared
 
     if distance2 > 0:
-        factor = coefficient * n1.mass * n2.mass / distance2
+        factor: Score = coefficient * n1.mass * n2.mass / distance2
         n1.dx += xDist * factor
         n1.dy += yDist * factor
         n2.dx -= xDist * factor
@@ -53,13 +58,13 @@ def linRepulsion(n1, n2, coefficient=0):
 
 
 # Repulsion function. 'n' is node and 'r' is region
-def linRepulsion_region(n, r, coefficient=0):
-    xDist = n.x - r.massCenterX
-    yDist = n.y - r.massCenterY
-    distance2 = xDist * xDist + yDist * yDist
+def linRepulsion_region(n: Node, r: "Region", coefficient: Score = 0) -> None:
+    xDist: Score = n.x - r.massCenterX
+    yDist: Score = n.y - r.massCenterY
+    distance2: Score = xDist * xDist + yDist * yDist
 
     if distance2 > 0:
-        factor = coefficient * n.mass * r.mass / distance2
+        factor: Score = coefficient * n.mass * r.mass / distance2
         n.dx += xDist * factor
         n.dy += yDist * factor
 
@@ -69,25 +74,25 @@ def linRepulsion_region(n, r, coefficient=0):
 # which doesn't make any sense (considering a. gravity is unrelated to
 # nodes repelling each other, and b. gravity is actually an
 # attraction)
-def linGravity(n, g):
+def linGravity(n: Node, g: Score) -> None:
     xDist = n.x
     yDist = n.y
     distance = sqrt(xDist * xDist + yDist * yDist)
 
     if distance > 0:
-        factor = n.mass * g / distance
+        factor: Score = n.mass * g / distance
         n.dx -= xDist * factor
         n.dy -= yDist * factor
 
 
 # Strong gravity force function. `n` should be a node, and `g`
 # should be a constant by which to apply the force.
-def strongGravity(n, g, coefficient=0):
+def strongGravity(n: Node, g: Score, coefficient: Score = 0) -> None:
     xDist = n.x
     yDist = n.y
 
     if xDist != 0 and yDist != 0:
-        factor = coefficient * n.mass * g
+        factor: Score = coefficient * n.mass * g
         n.dx -= xDist * factor
         n.dy -= yDist * factor
 
@@ -95,9 +100,13 @@ def strongGravity(n, g, coefficient=0):
 # Attraction function.  `n1` and `n2` should be nodes.  This will
 # adjust the dx and dy values of `n1` and `n2`.  It does
 # not return anything.
-def linAttraction(n1, n2, e, distributedAttraction, coefficient=0):
-    xDist = n1.x - n2.x
-    yDist = n1.y - n2.y
+def linAttraction(
+    n1: Node, n2: Node, e: Union[Score, np.bool_], distributedAttraction: bool,
+    coefficient: Score = 0,
+) -> None:
+    xDist: Score = n1.x - n2.x
+    yDist: Score = n1.y - n2.y
+    factor: Score
     if not distributedAttraction:
         factor = -coefficient * e
     else:
@@ -111,7 +120,7 @@ def linAttraction(n1, n2, e, distributedAttraction, coefficient=0):
 # The following functions iterate through the nodes or edges and apply
 # the forces directly to the node objects.  These iterations are here
 # instead of the main file because Python is slow with loops.
-def apply_repulsion(nodes, coefficient):
+def apply_repulsion(nodes: List[Node], coefficient: Score) -> None:
     i = 0
     for n1 in nodes:
         j = i
@@ -123,7 +132,9 @@ def apply_repulsion(nodes, coefficient):
         i += 1
 
 
-def apply_gravity(nodes, gravity, useStrongGravity=False):
+def apply_gravity(
+    nodes: List[Node], gravity: Score, useStrongGravity: bool = False
+) -> None:
     if not useStrongGravity:
         for n in nodes:
             linGravity(n, gravity)
@@ -133,8 +144,9 @@ def apply_gravity(nodes, gravity, useStrongGravity=False):
 
 
 def apply_attraction(
-    nodes, edges, distributedAttraction, coefficient, edgeWeightInfluence
-):
+    nodes: List[Node], edges: List[Edge], distributedAttraction: bool,
+    coefficient: Score, edgeWeightInfluence: Score,
+) -> None:
     # Optimization, since usually edgeWeightInfluence is 0 or 1, and pow is slow
     if edgeWeightInfluence == 0:
         for edge in edges:
@@ -167,20 +179,20 @@ def apply_attraction(
 
 # For Barnes Hut Optimization
 class Region:
-    def __init__(self, nodes):
-        self.mass = 0.0
-        self.massCenterX = 0.0
-        self.massCenterY = 0.0
+    def __init__(self, nodes: List[Node]) -> None:
+        self.mass: Score = 0.0
+        self.massCenterX: Score = 0.0
+        self.massCenterY: Score = 0.0
         self.size = 0.0
         self.nodes = nodes
-        self.subregions = []
+        self.subregions: List["Region"] = []
         self.updateMassAndGeometry()
 
-    def updateMassAndGeometry(self):
+    def updateMassAndGeometry(self) -> None:
         if len(self.nodes) > 1:
             self.mass = 0
-            massSumX = 0
-            massSumY = 0
+            massSumX: Score = 0
+            massSumY: Score = 0
             for n in self.nodes:
                 self.mass += n.mass
                 massSumX += n.x * n.mass
@@ -195,7 +207,7 @@ class Region:
                 )
                 self.size = max(self.size, 2 * distance)
 
-    def buildSubRegions(self):
+    def buildSubRegions(self) -> None:
         if len(self.nodes) > 1:
 
             leftNodes = []
@@ -261,7 +273,7 @@ class Region:
             for subregion in self.subregions:
                 subregion.buildSubRegions()
 
-    def applyForce(self, n, theta, coefficient=0):
+    def applyForce(self, n: Node, theta: Score, coefficient: Score = 0) -> None:
         if len(self.nodes) < 2:
             linRepulsion(n, self.nodes[0], coefficient)
         else:
@@ -274,16 +286,20 @@ class Region:
                 for subregion in self.subregions:
                     subregion.applyForce(n, theta, coefficient)
 
-    def applyForceOnNodes(self, nodes, theta, coefficient=0):
+    def applyForceOnNodes(
+        self, nodes: List[Node], theta: Score, coefficient: Score = 0
+    ) -> None:
         for n in nodes:
             self.applyForce(n, theta, coefficient)
 
 
 # Adjust speed and apply forces step
-def adjustSpeedAndApplyForces(nodes, speed, speedEfficiency, jitterTolerance):
+def adjustSpeedAndApplyForces(
+    nodes: List[Node], speed: Score, speedEfficiency: Score, jitterTolerance: Score
+) -> Dict[str, Score]:
     # Auto adjust speed.
-    totalSwinging = 0.0  # How much irregular movement
-    totalEffectiveTraction = 0.0  # How much useful movement
+    totalSwinging: Score = 0.0  # How much irregular movement
+    totalEffectiveTraction: Score = 0.0  # How much useful movement
     for n in nodes:
         swinging = sqrt(
             (n.old_dx - n.dx) * (n.old_dx - n.dx)
@@ -352,7 +368,7 @@ def adjustSpeedAndApplyForces(nodes, speed, speedEfficiency, jitterTolerance):
         n.x = n.x + (n.dx * factor)
         n.y = n.y + (n.dy * factor)
 
-    values = {}
+    values: Dict[str, Score] = {}
     values["speed"] = speed
     values["speedEfficiency"] = speedEfficiency
 

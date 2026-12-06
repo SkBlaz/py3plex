@@ -51,6 +51,7 @@ docs = [
     "myst-parser>=3,<6",
     "sphinx-copybutton>=0.5,<1",
     "sphinx-autodoc-typehints>=2,<3.6",
+    "typing-extensions>=4.12",
 ]
 dev = [
     "pytest>=7.0,<9",
@@ -61,8 +62,15 @@ dev = [
     "pytest-rerunfailures>=12.0",  # Flaky test handling
     "black>=23.0",
     "ruff>=0.1.0",
-    "mypy>=1.0",
+    "mypy>=1.13",
+    "typing-extensions>=4.12",
     "types-six>=1.16.0",  # Type stubs for six library (mypy)
+    "types-tqdm>=4.66",
+    "types-PyYAML>=6.0",
+    "types-networkx>=3.4,<3.7; python_version >= '3.10'",
+    "scipy-stubs==1.15.3.0; python_version >= '3.10'",
+    "optype==0.9.3; python_version >= '3.10'",
+    "pandas-stubs==2.2.3.250308; python_version >= '3.10'",
     "pre-commit>=3.0",
     "crosshair-tool>=0.0.60",  # Formal verification
     "icontract>=2.6.0",  # Design by contract
@@ -250,7 +258,7 @@ disallow_untyped_defs = false  # Set to true when type hints are complete
 strict_optional = false
 warn_redundant_casts = true
 warn_unused_ignores = true
-check_untyped_defs = false  # Set to true when type hints are complete
+check_untyped_defs = true
 exclude = [
     'build/',
     'dist/',

@@ -3,6 +3,15 @@ Predicate-related classes.
 
 @author: anze.vavpetic@ijs.si
 """
+from __future__ import annotations
+
+from typing import Dict, Optional, TYPE_CHECKING
+
+from bitarray import bitarray
+from .example import PredicateLabel
+
+if TYPE_CHECKING:
+    from .kb import ExperimentKB
 
 
 class Predicate:
@@ -12,20 +21,26 @@ class Predicate:
 
     i = -1
 
-    def __init__(self, label, kb, producer_pred):
+    input_var: str
+    output_var: str
+    domain: Dict[str, bitarray]
+
+    def __init__(
+        self, label: PredicateLabel, kb: ExperimentKB, producer_pred: Optional[Predicate]
+    ) -> None:
         self.label = label
         self.kb = kb
 
         # Whose predicate's out var this predicate consumes
         self.producer_predicate = producer_pred
         if self.producer_predicate:
-            producer_pred.consumer_predicate = self
+            self.producer_predicate.consumer_predicate = self
 
         # Which predicate consumes this predicate's out var
-        self.consumer_predicate = None
+        self.consumer_predicate: Optional[Predicate] = None
 
     @staticmethod
-    def _avar():
+    def _avar() -> str:
         """
         Anonymous var name generator.
         """
@@ -40,13 +55,13 @@ class UnaryPredicate(Predicate):
 
     def __init__(
         self,
-        label,
-        members,
-        kb,
-        producer_pred=None,
-        custom_var_name=None,
-        negated=False,
-    ):
+        label: PredicateLabel,
+        members: bitarray,
+        kb: ExperimentKB,
+        producer_pred: Optional[Predicate] = None,
+        custom_var_name: Optional[str] = None,
+        negated: bool = False,
+    ) -> None:
         Predicate.__init__(self, label, kb, producer_pred)
 
         if not producer_pred:
@@ -67,7 +82,13 @@ class BinaryPredicate(Predicate):
     A binary predicate.
     """
 
-    def __init__(self, label, pairs, kb, producer_pred=None):
+    def __init__(
+        self,
+        label: PredicateLabel,
+        pairs: Dict[int, bitarray],
+        kb: ExperimentKB,
+        producer_pred: Optional[Predicate] = None,
+    ) -> None:
         """
         The predicate's name and the tuples satisfying it.
         """
@@ -81,8 +102,8 @@ class BinaryPredicate(Predicate):
 
         self.output_var = Predicate._avar()
         if producer_pred:
-            prod_out_var = self.producer_predicate.output_var
-            potential_inputs = self.producer_predicate.domain[prod_out_var]
+            prod_out_var = producer_pred.output_var
+            potential_inputs = producer_pred.domain[prod_out_var]
 
             # Find which inputs have pairs
             inputs = potential_inputs & kb.get_domains(label)[0]

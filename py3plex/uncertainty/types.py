@@ -8,9 +8,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Generic, List, Optional, TypedDict, Union
 
 import numpy as np
+from py3plex._numeric_types import BoolArray, RealArray
+from py3plex.core.types import NodeId
+
+
+class StatisticSummary(TypedDict, total=False):
+    """Available scalar estimates for one index entry."""
+
+    mean: float
+    std: float
+    quantiles: Dict[float, float]
 
 
 class ResamplingStrategy(Enum):
@@ -74,7 +84,7 @@ class UncertaintyConfig:
 
 
 @dataclass
-class StatSeries:
+class StatSeries(Generic[NodeId]):
     """A series of statistics with optional uncertainty information.
     
     This is the canonical result type for statistics that return a value per
@@ -134,13 +144,13 @@ class StatSeries:
     0.0
     """
     
-    index: List[Any]
-    mean: np.ndarray
-    std: Optional[np.ndarray] = None
-    quantiles: Optional[Dict[float, np.ndarray]] = None
+    index: List[NodeId]
+    mean: Union[RealArray, BoolArray]
+    std: Optional[Union[RealArray, BoolArray]] = None
+    quantiles: Optional[Dict[float, Union[RealArray, BoolArray]]] = None
     meta: Dict[str, Any] = field(default_factory=dict)
     
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Validate and convert arrays."""
         # Convert mean to numpy array if needed
         if not isinstance(self.mean, np.ndarray):
@@ -173,7 +183,7 @@ class StatSeries:
                     )
     
     @property
-    def is_deterministic(self) -> bool:
+    def is_deterministic(self) -> Union[bool, np.bool_]:
         """Return True if this is a deterministic result (no uncertainty)."""
         return self.std is None or np.all(self.std == 0)
     
@@ -198,11 +208,11 @@ class StatSeries:
         """Return the number of elements in the series."""
         return len(self.index)
     
-    def __getitem__(self, key):
+    def __getitem__(self, key: NodeId) -> StatisticSummary:
         """Enable dictionary-like access by index label."""
         if key in self.index:
             idx = self.index.index(key)
-            result = {"mean": float(self.mean[idx])}
+            result: StatisticSummary = {"mean": float(self.mean[idx])}
             if self.std is not None:
                 result["std"] = float(self.std[idx])
             if self.quantiles is not None:
@@ -212,7 +222,7 @@ class StatSeries:
             return result
         raise KeyError(f"Index {key} not found in StatSeries")
     
-    def to_dict(self) -> Dict[Any, Dict[str, Any]]:
+    def to_dict(self) -> Dict[NodeId, StatisticSummary]:
         """Convert to dictionary mapping index -> stats dict.
         
         Returns
@@ -223,7 +233,7 @@ class StatSeries:
         """
         result = {}
         for i, key in enumerate(self.index):
-            item = {"mean": float(self.mean[i])}
+            item: StatisticSummary = {"mean": float(self.mean[i])}
             if self.std is not None:
                 item["std"] = float(self.std[i])
             if self.quantiles is not None:
@@ -235,7 +245,7 @@ class StatSeries:
 
 
 @dataclass
-class StatMatrix:
+class StatMatrix(Generic[NodeId]):
     """A matrix of statistics with optional uncertainty.
     
     Used for adjacency matrices, co-association matrices, distance matrices, etc.
@@ -266,13 +276,13 @@ class StatMatrix:
     (3, 3)
     """
     
-    index: List[Any]
-    mean: np.ndarray
-    std: Optional[np.ndarray] = None
-    quantiles: Optional[Dict[float, np.ndarray]] = None
+    index: List[NodeId]
+    mean: Union[RealArray, BoolArray]
+    std: Optional[Union[RealArray, BoolArray]] = None
+    quantiles: Optional[Dict[float, Union[RealArray, BoolArray]]] = None
     meta: Dict[str, Any] = field(default_factory=dict)
     
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Validate and convert arrays."""
         # Convert mean to numpy array
         if not isinstance(self.mean, np.ndarray):
@@ -309,7 +319,7 @@ class StatMatrix:
                     )
     
     @property
-    def is_deterministic(self) -> bool:
+    def is_deterministic(self) -> Union[bool, np.bool_]:
         """Return True if this is a deterministic result."""
         return self.std is None or np.all(self.std == 0)
     

@@ -1,8 +1,13 @@
 # converters
+from __future__ import annotations
+
 from collections import defaultdict
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, DefaultDict, Dict, Hashable, List, Optional, Tuple
 
 import networkx as nx
+from .types import FunctionContractFactory, LayerGraph, NodeId, _Function
+
+InterlayerEdges = Dict[Hashable, List[Tuple[NodeId, NodeId, Dict[str, object]]]]
 
 from py3plex.logging_config import get_logger
 from py3plex.visualization.layout_algorithms import (
@@ -13,24 +18,31 @@ from py3plex.visualization.layout_algorithms import (
 
 # Optional formal verification support
 try:
-    from icontract import ensure, require
+    from icontract import ensure as _icontract_ensure, require as _icontract_require
 
     ICONTRACT_AVAILABLE = True
 except ImportError:
     # Create no-op decorators when icontract is not available
-    def require(*args, **kwargs):
-        def decorator(func):
+    def _require(*args: object, **kwargs: object) -> Callable[[_Function], _Function]:
+        def decorator(func: _Function) -> _Function:
             return func
 
         return decorator
 
-    def ensure(*args, **kwargs):
-        def decorator(func):
+    def _ensure(*args: object, **kwargs: object) -> Callable[[_Function], _Function]:
+        def decorator(func: _Function) -> _Function:
             return func
 
         return decorator
 
     ICONTRACT_AVAILABLE = False
+
+if ICONTRACT_AVAILABLE:
+    require: FunctionContractFactory = _icontract_require
+    ensure: FunctionContractFactory = _icontract_ensure
+else:
+    require = _require
+    ensure = _ensure
 
 logger = get_logger(__name__)
 
@@ -49,11 +61,11 @@ logger = get_logger(__name__)
     "all nodes must have 'pos' attribute after layout computation",
 )
 def compute_layout(
-    network: nx.Graph,
+    network: LayerGraph[NodeId],
     compute_layouts: str,
     layout_parameters: Optional[Dict[str, Any]],
     verbose: bool,
-) -> nx.Graph:
+) -> None:
     """
     Compute and normalize layout for a network.
 
@@ -64,7 +76,7 @@ def compute_layout(
         verbose: Whether to print verbose output
 
     Returns:
-        Network with 'pos' attribute added to nodes
+        None. Adds normalized 'pos' attributes to the input network in place.
 
     Contracts:
         - Precondition: network must not be None and must have at least one node
@@ -128,13 +140,13 @@ def compute_layout(
 
 
 def prepare_for_visualization(
-    multinet: nx.Graph,
+    multinet: LayerGraph[NodeId],
     network_type: str = "multilayer",
     compute_layouts: Optional[str] = "force",
     layout_parameters: Optional[Dict[str, Any]] = None,
     verbose: bool = True,
     multiplex: bool = False,
-) -> Tuple[List[Any], List[nx.Graph], Any]:
+) -> Tuple[List[Hashable], List[LayerGraph[NodeId]], InterlayerEdges[NodeId]]:
     """
     This functions takes a multilayer object and returns individual layers, their names, as well as multilayer edges spanning over multiple layers.
 
@@ -159,7 +171,7 @@ def prepare_for_visualization(
     else:
         multiplex = True
 
-    layers = defaultdict(list)
+    layers: DefaultDict[Hashable, List[NodeId]] = defaultdict(list)
     for node in multinet.nodes(data=True):
         try:
             layers[node[0][1]].append(node[0])
@@ -185,7 +197,7 @@ def prepare_for_visualization(
         for x in v:
             inverse_mapping[x] = k
 
-    multiedges = defaultdict(list)
+    multiedges: DefaultDict[Hashable, List[Tuple[NodeId, NodeId, Dict[str, object]]]] = defaultdict(list)
     for edge in multinet.edges(data=True):
         try:
             if edge[0][1] != edge[1][1]:
@@ -194,12 +206,14 @@ def prepare_for_visualization(
             multiedges["default_inter"].append(edge)
             pass
 
-    names_list: List[Any] = list(networks.keys())
-    networks_list: List[nx.Graph] = list(networks.values())
+    names_list = list(networks.keys())
+    networks_list = list(networks.values())
     return (names_list, networks_list, multiedges)
 
 
-def prepare_for_visualization_hairball(multinet, compute_layouts=False):
+def prepare_for_visualization_hairball(
+    multinet: LayerGraph[NodeId], compute_layouts: bool = False
+) -> Tuple[List[int], LayerGraph[NodeId]]:
     """
     Compute layout for a hairball visualization
 
@@ -229,7 +243,9 @@ def prepare_for_visualization_hairball(multinet, compute_layouts=False):
     return (ordered_names, multinet)
 
 
-def prepare_for_parsing(multinet):
+def prepare_for_parsing(
+    multinet: LayerGraph[NodeId],
+) -> Tuple[Tuple[Hashable, ...], Tuple[LayerGraph[NodeId], ...], InterlayerEdges[NodeId]]:
     """
     Compute layout for a hairball visualization
 
@@ -266,9 +282,11 @@ def prepare_for_parsing(multinet):
             multiedges["default_inter"].append(edge)
             logger.debug("Multiedge parsing error: %s", err)
 
+    names: Tuple[Hashable, ...]
+    layer_networks: Tuple[LayerGraph[NodeId], ...]
     # Handle empty networks gracefully
     if networks:
-        names, networks = zip(*networks.items())
+        names, layer_networks = zip(*networks.items())
     else:
-        names, networks = (), ()
-    return (names, networks, multiedges)
+        names, layer_networks = (), ()
+    return (names, layer_networks, multiedges)

@@ -11,7 +11,7 @@ This module implements the core execution logic:
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Tuple, Callable
+from typing import Any, Dict, List, Optional, Tuple, Callable, TYPE_CHECKING, TypedDict, Union
 import time
 import warnings
 
@@ -24,10 +24,27 @@ from py3plex.algorithms.community_detection.autocommunity import (
     CommunityStats,
 )
 from py3plex.uncertainty.partition import CommunityDistribution
+from py3plex.core.types import NodeReplica
+from py3plex._numeric_types import LabelArray
+
+if TYPE_CHECKING:
+    from py3plex.core.multinet import multi_layer_network
+    from py3plex.algorithms.community_detection.leiden_uq import UQResult
+
+
+class _CandidateFields(TypedDict):
+    algorithm: str
+    partition: Dict[NodeReplica, int]
+    runtime_ms: float
+    uq_data: Optional[Union[CommunityDistribution[NodeReplica], UQResult]]
+
+
+class CandidateResult(_CandidateFields, total=False):
+    meta: Dict[str, Any]
 
 
 def execute_autocommunity(
-    network: Any,
+    network: multi_layer_network[NodeReplica],
     candidate_algorithms: List[str],
     metric_names: List[str],
     uq_config: Optional[Dict[str, Any]],
@@ -187,7 +204,7 @@ def execute_autocommunity(
     return result
 
 
-def _compute_graph_regime(network: Any) -> Dict[str, float]:
+def _compute_graph_regime(network: multi_layer_network[NodeReplica]) -> Dict[str, float]:
     """Compute graph regime diagnostic features.
     
     Args:
@@ -283,11 +300,11 @@ def _compute_graph_regime(network: Any) -> Dict[str, float]:
 
 
 def _run_candidate_algorithms(
-    network: Any,
+    network: multi_layer_network[NodeReplica],
     candidates: List[str],
     seed: int,
     uq_config: Optional[Dict[str, Any]],
-) -> Dict[str, Dict[str, Any]]:
+) -> Dict[str, CandidateResult]:
     """Run all candidate algorithms and collect results.
     
     Args:
@@ -305,7 +322,9 @@ def _run_candidate_algorithms(
         multilayer_leiden_uq,
     )
     
-    results = {}
+    results: Dict[str, CandidateResult] = {}
+    uq_data: Optional[Union[CommunityDistribution[NodeReplica], UQResult]]
+    partition_dict: Dict[NodeReplica, int]
     
     for algo_name in candidates:
         algo_id = f"{algo_name}:default"
@@ -436,8 +455,8 @@ def _run_candidate_algorithms(
 
 
 def _evaluate_algorithms(
-    network: Any,
-    algorithm_results: Dict[str, Dict[str, Any]],
+    network: multi_layer_network[NodeReplica],
+    algorithm_results: Dict[str, CandidateResult],
     metric_names: List[str],
     custom_metrics: List[Callable],
 ) -> pd.DataFrame:
@@ -475,7 +494,7 @@ def _evaluate_algorithms(
     for algo_id, result in algorithm_results.items():
         partition = result['partition']
         
-        row = {'algorithm_id': algo_id}
+        row: Dict[str, object] = {'algorithm_id': algo_id}
         
         for metric_name in metric_names:
             try:
@@ -499,7 +518,7 @@ def _evaluate_algorithms(
                 
                 elif metric_name == "coverage":
                     # Fraction of nodes in non-singleton communities
-                    comm_sizes = {}
+                    comm_sizes: Dict[int, int] = {}
                     for node, comm in partition.items():
                         comm_sizes[comm] = comm_sizes.get(comm, 0) + 1
                     
@@ -601,8 +620,8 @@ def _evaluate_algorithms(
 
 
 def _compute_null_model_scores(
-    network: Any,
-    algorithm_results: Dict[str, Dict[str, Any]],
+    network: multi_layer_network[NodeReplica],
+    algorithm_results: Dict[str, CandidateResult],
     evaluation_matrix: pd.DataFrame,
     null_config: Dict[str, Any],
     seed: int,
@@ -615,7 +634,9 @@ def _compute_null_model_scores(
     null_result = generate_null_model(
         network, model=null_config["type"], num_samples=null_config["samples"], seed=seed
     )
-    distributions = {candidate: [] for candidate in algorithm_results}
+    distributions: Dict[str, List[float]] = {
+        candidate: [] for candidate in algorithm_results
+    }
     names = list(dict.fromkeys(result["algorithm"] for result in algorithm_results.values()))
     for sample in null_result.samples:
         fitted = _run_candidate_algorithms(sample, names, seed, uq_config)
@@ -640,10 +661,10 @@ def _compute_null_model_scores(
 
 
 def _filter_by_null_scores(
-    algorithm_results: Dict[str, Dict[str, Any]],
+    algorithm_results: Dict[str, CandidateResult],
     null_results: Dict[str, Any],
     threshold: float,
-) -> Dict[str, Dict[str, Any]]:
+) -> Dict[str, CandidateResult]:
     """Filter algorithms by null model Z-scores.
     
     Args:
@@ -670,7 +691,7 @@ def _filter_by_null_scores(
 
 def _pareto_selection(
     evaluation_matrix: pd.DataFrame,
-    algorithm_results: Dict[str, Dict[str, Any]],
+    algorithm_results: Dict[str, CandidateResult],
     metric_directions: Optional[Dict[str, str]] = None,
 ) -> Tuple[List[str], str]:
     """Apply Pareto dominance to select non-dominated algorithms.
@@ -781,10 +802,10 @@ def _pareto_selection(
 
 
 def _build_consensus(
-    network: Any,
+    network: multi_layer_network[NodeReplica],
     pareto_front: List[str],
-    algorithm_results: Dict[str, Dict[str, Any]],
-) -> Tuple[Dict[Tuple[Any, Any], int], CommunityStats]:
+    algorithm_results: Dict[str, CandidateResult],
+) -> Tuple[Dict[NodeReplica, int], CommunityStats[NodeReplica]]:
     """Build consensus partition from Pareto front algorithms.
     
     Args:
@@ -833,9 +854,9 @@ def _build_consensus(
 
 
 def _build_stats_from_distribution(
-    dist: CommunityDistribution,
-    consensus: np.ndarray,
-) -> CommunityStats:
+    dist: CommunityDistribution[NodeReplica],
+    consensus: LabelArray,
+) -> CommunityStats[NodeReplica]:
     """Build CommunityStats from CommunityDistribution.
     
     Args:
@@ -865,7 +886,7 @@ def _build_stats_from_distribution(
     }
     
     # Compute community sizes
-    comm_sizes = {}
+    comm_sizes: Dict[np.int32, int] = {}
     for i, comm in enumerate(consensus):
         comm_sizes[comm] = comm_sizes.get(comm, 0) + 1
     
@@ -899,9 +920,9 @@ def _build_stats_from_distribution(
 
 
 def _build_stats_from_uq(
-    partition: Dict[Tuple[Any, Any], int],
-    uq_data: Any,
-) -> CommunityStats:
+    partition: Dict[NodeReplica, int],
+    uq_data: Union[CommunityDistribution[NodeReplica], UQResult],
+) -> CommunityStats[NodeReplica]:
     """Build CommunityStats from UQ data.
     
     Args:
@@ -912,7 +933,11 @@ def _build_stats_from_uq(
         CommunityStats
     """
     # Extract stats from UQ data
-    if hasattr(uq_data, 'node_confidence'):
+    confidence_dict: Optional[Dict[NodeReplica, float]]
+    entropy_dict: Optional[Dict[NodeReplica, float]]
+    margin_dict: Optional[Dict[NodeReplica, float]]
+    stability: Optional[float]
+    if isinstance(uq_data, CommunityDistribution):
         # CommunityDistribution
         nodes = list(partition.keys())
         consensus_array = np.array([partition[node] for node in nodes])
@@ -951,7 +976,7 @@ def _build_stats_from_uq(
         stability = None
     
     # Compute community sizes
-    comm_sizes = {}
+    comm_sizes: Dict[int, int] = {}
     for node, comm in partition.items():
         comm_sizes[comm] = comm_sizes.get(comm, 0) + 1
     
@@ -984,8 +1009,8 @@ def _build_stats_from_uq(
 
 
 def _build_stats_from_partition(
-    partition: Dict[Tuple[Any, Any], int],
-) -> CommunityStats:
+    partition: Dict[NodeReplica, int],
+) -> CommunityStats[NodeReplica]:
     """Build CommunityStats from partition only (no UQ).
     
     Args:
@@ -995,7 +1020,7 @@ def _build_stats_from_partition(
         CommunityStats
     """
     # Compute community sizes
-    comm_sizes = {}
+    comm_sizes: Dict[int, int] = {}
     for node, comm in partition.items():
         comm_sizes[comm] = comm_sizes.get(comm, 0) + 1
     
@@ -1024,7 +1049,7 @@ def _build_stats_from_partition(
 
 
 def execute_autocommunity_sh(
-    network: Any,
+    network: multi_layer_network[NodeReplica],
     candidate_algorithms: List[str],
     metric_names: List[str],
     uq_config: Optional[Dict[str, Any]],

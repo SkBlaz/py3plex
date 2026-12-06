@@ -29,16 +29,26 @@ Examples
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, Generic, List, Literal, Mapping, Optional, Sequence, Set, Tuple, Union, overload
 import warnings
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from py3plex.exceptions import AlgorithmError
+from py3plex.core.types import NodeId
+
+if TYPE_CHECKING:
+    from numpy.typing import NDArray
+
+    LabelArray = NDArray[np.int32]
+    ProbabilityArray = NDArray[np.float64]
+else:
+    LabelArray = np.ndarray
+    ProbabilityArray = np.ndarray
 
 
-class CommunityDistribution:
+class CommunityDistribution(Generic[NodeId]):
     """Distribution over community partitions with lazy evaluation.
     
     Represents a collection of community detection runs, providing methods
@@ -97,11 +107,11 @@ class CommunityDistribution:
     
     def __init__(
         self,
-        partitions: List[np.ndarray],
-        nodes: List[Any],
+        partitions: Sequence[object],
+        nodes: Sequence[NodeId],
         weights: Optional[np.ndarray] = None,
         meta: Optional[Dict[str, Any]] = None,
-    ):
+    ) -> None:
         """Initialize CommunityDistribution."""
         # Validate inputs
         if not partitions:
@@ -111,7 +121,7 @@ class CommunityDistribution:
             )
         
         # Convert partitions to arrays and validate
-        self._partitions = []
+        self._partitions: List[LabelArray] = []
         n_nodes = len(nodes)
         
         for i, partition in enumerate(partitions):
@@ -128,7 +138,7 @@ class CommunityDistribution:
         
         # Validate or create weights
         if weights is not None:
-            self._weights = np.asarray(weights, dtype=float)
+            self._weights: ProbabilityArray = np.asarray(weights, dtype=float)
             if len(self._weights) != len(partitions):
                 raise AlgorithmError(
                     f"Weights length {len(weights)} != partitions length {len(partitions)}",
@@ -146,11 +156,11 @@ class CommunityDistribution:
         self.meta = meta or {}
         
         # Lazy caches
-        self._coassoc_dense: Optional[np.ndarray] = None
+        self._coassoc_dense: Optional[ProbabilityArray] = None
         self._coassoc_sparse: Optional[Dict[int, List[Tuple[int, float]]]] = None
-        self._consensus: Optional[np.ndarray] = None
-        self._aligned_partitions: Optional[List[np.ndarray]] = None
-        self._membership_probs: Optional[np.ndarray] = None
+        self._consensus: Optional[LabelArray] = None
+        self._aligned_partitions: Optional[List[LabelArray]] = None
+        self._membership_probs: Optional[ProbabilityArray] = None
     
     @property
     def n_nodes(self) -> int:
@@ -163,26 +173,41 @@ class CommunityDistribution:
         return len(self._partitions)
     
     @property
-    def nodes(self) -> List[Any]:
+    def nodes(self) -> List[NodeId]:
         """Ordered list of node identifiers."""
         return self._nodes.copy()
     
     @property
-    def partitions(self) -> List[np.ndarray]:
+    def partitions(self) -> List[LabelArray]:
         """List of partition arrays (copies for safety)."""
         return [p.copy() for p in self._partitions]
     
     @property
-    def weights(self) -> np.ndarray:
+    def weights(self) -> ProbabilityArray:
         """Normalized partition weights."""
         return self._weights.copy()
     
+    @overload
+    def coassociation(
+        self, mode: Literal["dense"], topk: int = 50, sample_pairs: Optional[int] = None,
+    ) -> ProbabilityArray: ...
+
+    @overload
+    def coassociation(
+        self, mode: Literal["sparse"], topk: int = 50, sample_pairs: Optional[int] = None,
+    ) -> Dict[int, List[Tuple[int, float]]]: ...
+
+    @overload
+    def coassociation(
+        self, mode: str = "auto", topk: int = 50, sample_pairs: Optional[int] = None,
+    ) -> Union[ProbabilityArray, Dict[int, List[Tuple[int, float]]]]: ...
+
     def coassociation(
         self,
         mode: str = "auto",
         topk: int = 50,
         sample_pairs: Optional[int] = None,
-    ) -> Union[np.ndarray, Dict[int, List[Tuple[int, float]]]]:
+    ) -> Union[ProbabilityArray, Dict[int, List[Tuple[int, float]]]]:
         """Compute co-association matrix: P(node_i and node_j in same community).
         
         The co-association matrix measures how often each pair of nodes appears
@@ -251,7 +276,7 @@ class CommunityDistribution:
     def _compute_coassoc_dense(
         self,
         sample_pairs: Optional[int] = None
-    ) -> np.ndarray:
+    ) -> ProbabilityArray:
         """Compute dense co-association matrix."""
         n = self.n_nodes
         coassoc = np.zeros((n, n), dtype=float)
@@ -259,7 +284,7 @@ class CommunityDistribution:
         if sample_pairs is not None and sample_pairs < n * (n - 1) // 2:
             # Approximate via sampling
             rng = np.random.default_rng(self.meta.get('seed', None))
-            pairs = set()
+            pairs: Set[Tuple[np.int64, np.int64]] = set()
             while len(pairs) < sample_pairs:
                 i, j = rng.integers(0, n, size=2)
                 if i != j:
@@ -301,7 +326,7 @@ class CommunityDistribution:
     
     def _dense_to_sparse(
         self,
-        dense: np.ndarray,
+        dense: ProbabilityArray,
         topk: int
     ) -> Dict[int, List[Tuple[int, float]]]:
         """Convert dense co-association to sparse top-k format."""
@@ -327,7 +352,7 @@ class CommunityDistribution:
         self,
         method: str = "medoid",
         **kwargs
-    ) -> np.ndarray:
+    ) -> LabelArray:
         """Compute consensus partition from the distribution.
 
         The consensus partition is a representative partition that best
@@ -478,7 +503,7 @@ class CommunityDistribution:
         if n > 1000:
             rng = np.random.default_rng(0)
             sample_size = min(10000, n * (n - 1) // 2)
-            pairs = []
+            pairs: List[Tuple[np.int64, np.int64]] = []
             seen = set()
             while len(pairs) < sample_size:
                 i, j = rng.integers(0, n, size=2)
@@ -508,9 +533,9 @@ class CommunityDistribution:
     
     def _cluster_coassoc_matrix(
         self,
-        coassoc: np.ndarray,
+        coassoc: ProbabilityArray,
         n_clusters: int
-    ) -> np.ndarray:
+    ) -> LabelArray:
         """Cluster co-association matrix to get consensus partition."""
         try:
             from sklearn.cluster import SpectralClustering
@@ -524,7 +549,8 @@ class CommunityDistribution:
                 random_state=self.meta.get('seed', None)
             )
             labels = clustering.fit_predict(affinity)
-            return labels.astype(np.int32)
+            result: LabelArray = labels.astype(np.int32)
+            return result
         
         except ImportError:
             # Fallback: use hierarchical clustering from scipy
@@ -557,7 +583,7 @@ class CommunityDistribution:
     def node_confidence(
         self,
         consensus: Optional[np.ndarray] = None
-    ) -> np.ndarray:
+    ) -> ProbabilityArray:
         """Compute per-node confidence scores.
         
         Confidence measures how consistently a node is assigned to its
@@ -607,7 +633,7 @@ class CommunityDistribution:
         self,
         aligned: bool = False,
         base: float = 2.0
-    ) -> np.ndarray:
+    ) -> ProbabilityArray:
         """Compute per-node entropy across partitions.
         
         Entropy measures the uncertainty in community assignment. Higher
@@ -672,7 +698,7 @@ class CommunityDistribution:
     def node_margin(
         self,
         consensus: Optional[np.ndarray] = None
-    ) -> np.ndarray:
+    ) -> ProbabilityArray:
         """Compute per-node margin (confidence gap).
         
         Margin is the difference between the two most frequent community
@@ -699,7 +725,7 @@ class CommunityDistribution:
         if self._membership_probs is not None:
             # True margin from aligned membership probs
             probs = self._membership_probs
-            margin = np.zeros(self.n_nodes)
+            margin: ProbabilityArray = np.zeros(self.n_nodes)
             
             for i in range(self.n_nodes):
                 p = probs[i]
@@ -790,10 +816,10 @@ class CommunityDistribution:
     
     def _align_partition_to_reference(
         self,
-        partition: np.ndarray,
+        partition: LabelArray,
         reference: np.ndarray,
         metric: str
-    ) -> np.ndarray:
+    ) -> LabelArray:
         """Align a single partition to reference using Hungarian algorithm."""
         # Build contingency table
         labels_p = np.unique(partition)
@@ -840,16 +866,16 @@ class CommunityDistribution:
         
         # Build label mapping
         label_map = {}
-        for i, j in zip(row_ind, col_ind):
-            if i < n_p:
-                label_map[labels_p[i]] = labels_r[j] if j < n_r else max(labels_r) + 1
+        for row, col in zip(row_ind, col_ind):
+            if row < n_p:
+                label_map[labels_p[row]] = labels_r[col] if col < n_r else max(labels_r) + 1
         
         # Apply mapping
         aligned = np.array([label_map.get(label, label) for label in partition])
         
         return aligned.astype(np.int32)
     
-    def _compute_membership_probs(self):
+    def _compute_membership_probs(self) -> None:
         """Compute membership probabilities from aligned partitions."""
         if self._aligned_partitions is None:
             warnings.warn(
@@ -872,7 +898,7 @@ class CommunityDistribution:
         
         self._membership_probs = probs
     
-    def node_membership_probs(self) -> np.ndarray:
+    def node_membership_probs(self) -> ProbabilityArray:
         """Get per-node membership probabilities P(node_i in community_k).
         
         Requires label alignment via align_labels(). Returns array of shape
@@ -910,7 +936,7 @@ class CommunityDistribution:
         
         return self._membership_probs.copy()
     
-    def to_dict(self, node_id: Any) -> Dict[str, Any]:
+    def to_dict(self, node_id: NodeId) -> Dict[str, Any]:
         """Get community assignment info for a specific node.
         
         Parameters
@@ -963,9 +989,9 @@ class CommunityDistribution:
 
 
 def partition_dict_to_array(
-    partition_dict: Dict[Any, int],
-    node_index: List[Any]
-) -> np.ndarray:
+    partition_dict: Mapping[NodeId, int],
+    node_index: Sequence[NodeId]
+) -> LabelArray:
     """Convert partition dictionary to array with canonical node ordering.
     
     Parameters
@@ -993,8 +1019,8 @@ def partition_dict_to_array(
 
 def partition_array_to_dict(
     partition_array: np.ndarray,
-    node_index: List[Any]
-) -> Dict[Any, int]:
+    node_index: Sequence[NodeId]
+) -> Dict[NodeId, int]:
     """Convert partition array to dictionary.
     
     Parameters

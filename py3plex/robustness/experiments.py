@@ -6,17 +6,54 @@ perturbations and analyzing centrality robustness.
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, Union
+from typing import TYPE_CHECKING, Callable, Dict, Generic, List, Optional, Set, Tuple, TypedDict, TypeVar, Union, Hashable
 
 import numpy as np
 
 from py3plex.core import multinet
+from py3plex.core.types import NodeId
+from py3plex._numeric_types import Score, FloatArray
 from .perturbations import Perturbation
 
 # Type aliases
-MetricScalar = float
-MetricDict = Dict[str, float]
-MetricValue = Union[MetricScalar, MetricDict]
+_MetricKey = TypeVar("_MetricKey", bound=Hashable)
+MetricScalar = Score
+MetricDict = Dict[_MetricKey, Score]
+MetricValue = Union[MetricScalar, MetricDict[_MetricKey]]
+
+
+class MetricSummary(TypedDict):
+    mean: float
+    std: float
+    ci95: Tuple[float, float]
+
+
+class NodeSummary(TypedDict):
+    mean: float
+    std: float
+
+
+class RankStability(TypedDict):
+    kendall_tau_mean: Optional[float]
+    kendall_tau_std: Optional[float]
+
+
+if TYPE_CHECKING:
+    class MetricDistribution(TypedDict, Generic[_MetricKey]):
+        samples: List[MetricValue[_MetricKey]]
+        summary: Union[MetricSummary, Dict[_MetricKey, MetricSummary]]
+
+    class CentralityRobustness(TypedDict, Generic[NodeId]):
+        samples: List[Dict[NodeId, Score]]
+        node_stats: Dict[NodeId, NodeSummary]
+        rank_stability: RankStability
+else:
+    MetricDistribution = Dict[str, Union[
+        List[MetricValue[_MetricKey]], MetricSummary, Dict[_MetricKey, MetricSummary]
+    ]]
+    CentralityRobustness = Dict[str, Union[
+        List[Dict[NodeId, Score]], Dict[NodeId, NodeSummary], RankStability
+    ]]
 
 # Optional scipy import for Kendall tau
 try:
@@ -28,12 +65,12 @@ except ImportError:
 
 
 def estimate_metric_distribution(
-    network: multinet.multi_layer_network,
-    metric_fn: Callable[[multinet.multi_layer_network], MetricValue],
+    network: multinet.multi_layer_network[NodeId],
+    metric_fn: Callable[[multinet.multi_layer_network[NodeId]], MetricValue[_MetricKey]],
     perturbation: Perturbation,
     n_samples: int = 100,
     random_state: int | None = None,
-) -> dict[str, Any]:
+) -> MetricDistribution[_MetricKey]:
     """Estimate the distribution of a metric under random perturbations.
 
     Args
@@ -94,7 +131,7 @@ def estimate_metric_distribution(
         raise ValueError("n_samples must be positive")
 
     rng = np.random.default_rng(random_state)
-    samples: list[MetricValue] = []
+    samples: List[MetricValue[_MetricKey]] = []
 
     for _ in range(n_samples):
         perturbed = perturbation.apply(network, rng)
@@ -104,14 +141,14 @@ def estimate_metric_distribution(
     # Determine if scalar or dict
     if samples and isinstance(samples[0], dict):
         # Dict case
-        summary: dict[str, dict[str, Any]] = {}
-        all_keys = set()
+        summary: Dict[_MetricKey, MetricSummary] = {}
+        all_keys: Set[_MetricKey] = set()
         for s in samples:
             if isinstance(s, dict):
                 all_keys.update(s.keys())
 
         for key in all_keys:
-            vals = np.array([s.get(key, 0.0) if isinstance(s, dict) else 0.0
+            vals: FloatArray = np.array([s.get(key, 0.0) if isinstance(s, dict) else 0.0
                             for s in samples], dtype=float)
             summary[key] = {
                 "mean": float(np.mean(vals)),
@@ -143,12 +180,12 @@ def estimate_metric_distribution(
 
 
 def centrality_robustness(
-    network: multinet.multi_layer_network,
-    centrality_fn: Callable[[multinet.multi_layer_network], dict[Any, float]],
+    network: multinet.multi_layer_network[NodeId],
+    centrality_fn: Callable[[multinet.multi_layer_network[NodeId]], Dict[NodeId, Score]],
     perturbation: Perturbation,
     n_samples: int = 100,
     random_state: int | None = None,
-) -> dict[str, Any]:
+) -> CentralityRobustness[NodeId]:
     """Analyze robustness of a node centrality measure under perturbations.
 
     Parameters
@@ -207,9 +244,9 @@ def centrality_robustness(
     # Compute baseline centrality
     c0 = centrality_fn(network)
     nodes = sorted(c0.keys(), key=lambda x: str(x))  # Consistent ordering
-    baseline_vals = np.array([c0[n] for n in nodes], dtype=float)
+    baseline_vals: FloatArray = np.array([c0[n] for n in nodes], dtype=float)
 
-    samples: list[dict[Any, float]] = []
+    samples: List[Dict[NodeId, Score]] = []
     tau_values: list[float] = []
 
     for _ in range(n_samples):
@@ -218,7 +255,7 @@ def centrality_robustness(
         samples.append(c)
 
         # Build aligned values for this sample
-        sample_vals = np.array([c.get(n, 0.0) for n in nodes], dtype=float)
+        sample_vals: FloatArray = np.array([c.get(n, 0.0) for n in nodes], dtype=float)
 
         # Compute Kendall tau if available
         if _KENDALLTAU_AVAILABLE and kendalltau is not None:
@@ -229,10 +266,10 @@ def centrality_robustness(
                     tau_values.append(float(tau))
 
     # Build node_stats
-    node_stats: dict[Any, dict[str, float]] = {}
+    node_stats: Dict[NodeId, NodeSummary] = {}
     for node in nodes:
         vals = [c.get(node, 0.0) for c in samples]
-        vals_arr = np.array(vals, dtype=float)
+        vals_arr: FloatArray = np.array(vals, dtype=float)
         node_stats[node] = {
             "mean": float(np.mean(vals_arr)),
             "std": float(np.std(vals_arr)),
@@ -241,7 +278,7 @@ def centrality_robustness(
     # Build rank_stability
     if tau_values:
         tau_arr = np.array(tau_values, dtype=float)
-        rank_stability = {
+        rank_stability: RankStability = {
             "kendall_tau_mean": float(np.mean(tau_arr)),
             "kendall_tau_std": float(np.std(tau_arr)),
         }

@@ -8,9 +8,28 @@ AST nodes, which are then executed by the same engine.
 from copy import deepcopy
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Literal, Optional, Tuple, TypedDict, Union
 import hashlib
 import json
+
+if TYPE_CHECKING:
+    from py3plex.contracts import Robustness
+    from .layers import LayerSet
+
+
+class PostFilterSpec(TypedDict, total=False):
+    """Stored arguments for the builder's post-selection operations."""
+
+    type: Literal["expression", "tail", "sample", "slice", "last", "community_predicate"]
+    expr: str
+    n: int
+    seed: Optional[int]
+    start: int
+    end: Optional[int]
+    predicate: object
+
+
+AggregationSpec = Union[str, Callable[[Any], Any]]
 
 
 class Target(str, Enum):
@@ -49,7 +68,7 @@ class ExportSpec:
     path: str
     fmt: str = "csv"
     columns: Optional[List[str]] = None
-    options: Dict[str, Any] = field(default_factory=dict)
+    options: Dict[str, object] = field(default_factory=dict)
 
 
 @dataclass
@@ -151,7 +170,7 @@ class SpecialPredicate:
     """
 
     kind: str
-    params: Dict[str, Any] = field(default_factory=dict)
+    params: Dict[str, object] = field(default_factory=dict)
 
 
 @dataclass
@@ -239,7 +258,7 @@ class UQConfig:
     mode: str = "summarize_only"  # New: 'summarize_only' or 'propagate'
     keep_samples: Optional[bool] = None  # New: Whether to keep raw samples
     reduce: str = "empirical"  # New: 'empirical' or 'gaussian'
-    kwargs: Dict[str, Any] = field(default_factory=dict)
+    kwargs: Dict[str, object] = field(default_factory=dict)
 
 
 @dataclass
@@ -257,7 +276,7 @@ class ApproximationSpec:
     
     enabled: bool = False
     method: Optional[str] = None
-    params: Dict[str, Any] = field(default_factory=dict)
+    params: Dict[str, object] = field(default_factory=dict)
     diagnostics: bool = False
 
 
@@ -417,10 +436,10 @@ class ExplainSpec:
     )
     exclude: List[str] = field(default_factory=list)
     neighbors_top: int = 10
-    neighbors_cfg: Dict[str, Any] = field(default_factory=dict)
-    community_cfg: Dict[str, Any] = field(default_factory=dict)
-    layer_footprint_cfg: Dict[str, Any] = field(default_factory=dict)
-    attribution_cfg: Dict[str, Any] = field(default_factory=dict)
+    neighbors_cfg: Dict[str, object] = field(default_factory=dict)
+    community_cfg: Dict[str, object] = field(default_factory=dict)
+    layer_footprint_cfg: Dict[str, object] = field(default_factory=dict)
+    attribution_cfg: Dict[str, object] = field(default_factory=dict)
     cache: bool = True
     as_columns: bool = True
     prefix: str = ""
@@ -459,10 +478,10 @@ class CounterfactualSpec:
     """
 
     intervention_type: str
-    intervention_params: Dict[str, Any] = field(default_factory=dict)
+    intervention_params: Dict[str, object] = field(default_factory=dict)
     repeats: int = 30
     seed: Optional[int] = None
-    targets: Optional[Any] = None
+    targets: object = None
 
 
 @dataclass
@@ -501,9 +520,9 @@ class SensitivitySpec:
     seed: Optional[int] = None
     metrics: List[str] = field(default_factory=lambda: ["kendall_tau"])
     scope: str = "global"
-    kwargs: Dict[str, Any] = field(default_factory=dict)
+    kwargs: Dict[str, object] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> Dict[str, object]:
         """Convert to dictionary for serialization."""
         return {
             "perturb": self.perturb,
@@ -535,7 +554,7 @@ class ContractSpec:
         >>> ContractSpec(contract=Robustness())
         >>> ContractSpec(contract=Robustness(n_samples=100, p_max=0.2))
     """
-    contract: Any  # Robustness from py3plex.contracts
+    contract: "Robustness"
 
 
 @dataclass
@@ -556,7 +575,7 @@ class AutoCommunityConfig:
     kind: str = "communities"  # "communities" or "nodes_join"
     seed: Optional[int] = None
     fast: bool = True
-    params: Dict[str, Any] = field(default_factory=dict)
+    params: Dict[str, object] = field(default_factory=dict)
 
 
 @dataclass
@@ -670,7 +689,7 @@ class SelectStmt:
 
     target: Target
     layer_expr: Optional[LayerExpr] = None
-    layer_set: Optional[Any] = None  # LayerSet type (Any to avoid circular import)
+    layer_set: Optional["LayerSet"] = None
     where: Optional[ConditionExpr] = None
     compute: List[ComputeItem] = field(default_factory=list)
     order_by: List[OrderItem] = field(default_factory=list)
@@ -693,9 +712,9 @@ class SelectStmt:
     distinct_cols: Optional[List[str]] = None
     rank_specs: Optional[List[Tuple[str, str]]] = None
     zscore_attrs: Optional[List[str]] = None
-    post_filters: Optional[List[Dict[str, Any]]] = None
-    aggregate_specs: Optional[Dict[str, Any]] = None
-    mutate_specs: Optional[Dict[str, Any]] = None
+    post_filters: Optional[List[PostFilterSpec]] = None
+    aggregate_specs: Optional[Dict[str, AggregationSpec]] = None
+    mutate_specs: Optional[Dict[str, object]] = None
     autocompute: bool = True
     uq_config: Optional["UQConfig"] = None
     explain_spec: Optional["ExplainSpec"] = None
@@ -795,7 +814,7 @@ class Query:
             structural information (target, layers, compute, etc.).
         """
 
-        def _default(obj: Any) -> Any:  # JSON serialisation helper
+        def _default(obj: object) -> object:  # JSON serialisation helper
             if isinstance(obj, Enum):
                 return obj.value
             if hasattr(obj, "__dataclass_fields__"):
@@ -844,7 +863,7 @@ class Query:
         }
 
 
-def _serialize(obj: Any) -> Any:
+def _serialize(obj: object) -> object:
     """Recursively convert dataclass objects to JSON-safe dicts."""
     import dataclasses
     if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
