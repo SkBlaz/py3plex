@@ -79,7 +79,7 @@ uv pip install -e ".[dev]"          # From source with dev dependencies
 | **Runnable Examples** | Standalone analysis scripts | [examples/](examples/) |
 | **Agent Playbook** | End-to-end rules & recipes for LLM coding agents | [AGENTS.md](AGENTS.md) |
 
-![Py3plex Visualization Showcase](example_images/py3plex_showcase.png)
+![Scientific plate of the Aarhus multiplex: colored layers with curved identity links, DSL hub query and results, multiplex Louvain communities, and SIR spreading with versus without interlayer coupling](example_images/py3plex_showcase.png)
 
 ---
 
