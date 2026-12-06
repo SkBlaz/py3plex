@@ -1,6 +1,7 @@
 """Execute complete construction and export guides against the installed wheel."""
 
 import os
+import sys
 from pathlib import Path
 import re
 import tempfile
@@ -29,6 +30,13 @@ def python_blocks(path: Path):
 
 def main() -> None:
     os.environ.setdefault("MPLBACKEND", "Agg")
+    import py3plex
+
+    print(
+        f"Python: {sys.executable}\n"
+        f"py3plex: {py3plex.__version__} ({py3plex.__file__})",
+        flush=True,
+    )
     old_cwd = Path.cwd()
     try:
         with tempfile.TemporaryDirectory() as directory:

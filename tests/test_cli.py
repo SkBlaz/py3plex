@@ -1382,6 +1382,8 @@ class TestCLIQuickstart:
         assert "[py3plex::quickstart]" in captured.out
         assert "Welcome to py3plex" in captured.out
         assert "Quickstart completed successfully" in captured.out
+        assert "10 physical nodes, 20 node replicas" in captured.out
+        assert "temporary" in captured.out.lower()
 
     def test_quickstart_creates_files(self, tmp_path, capsys):
         """Test that quickstart creates the expected files."""

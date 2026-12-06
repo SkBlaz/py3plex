@@ -12,14 +12,26 @@ Warnings are:
 
 import warnings
 import logging
-from typing import Any, Dict, Optional, Set
+from typing import Any, Dict, Iterator, Optional, Set
 from contextlib import contextmanager
+from contextvars import ContextVar
 
 logger = logging.getLogger(__name__)
 
 
 # Global warning suppression state
 _SUPPRESSED_WARNINGS: Set[str] = set()
+_WARNING_DETAILS = ContextVar("py3plex_warning_details", default=False)
+
+
+@contextmanager
+def warning_details(enabled: bool = True) -> Iterator[None]:
+    """Enable extended semantic explanations in this execution context."""
+    token = _WARNING_DETAILS.set(enabled)
+    try:
+        yield
+    finally:
+        _WARNING_DETAILS.reset(token)
 
 
 class Py3plexWarning(UserWarning):
@@ -339,16 +351,24 @@ def warn_node_replica_confusion(
     """
     if is_suppressed("node_replica_confusion"):
         return
-    
+    if not _WARNING_DETAILS.get():
+        warnings.warn(
+            "Node replica vs physical node: node queries return (id, layer) replicas. "
+            "Use result.physical_nodes() for unique IDs; warning_details() for help.",
+            MultilayerSemanticWarning,
+            stacklevel=1,
+        )
+        return
+
     message = (
         f"\n[WARNING]  Multilayer Semantic Warning: Node replica vs physical node\n"
         f"   Operation '{operation}' works on node REPLICAS (node + layer pairs)\n"
         f"   In multilayer networks, the same physical node appears in multiple layers\n"
     )
-    
+
     if context:
         message += f"\n   Context: {context}\n"
-    
+
     message += (
         f"\n[CONCEPT] Multilayer concept:\n"
         f"   - Physical node: A unique entity (e.g., 'Alice')\n"
@@ -359,9 +379,9 @@ def warn_node_replica_confusion(
         f"   2. Use supra-graph view: aggregation utilities\n"
         f"   3. Filter to single layer: .from_layers(L['social'])\n"
     )
-    
+
     message += "\n[SUPPRESS] To suppress: with suppress_warnings('node_replica_confusion'): ..."
-    
+
     warnings.warn(message, MultilayerSemanticWarning, stacklevel=3)
 
 
@@ -377,10 +397,19 @@ def warn_degree_ambiguity(
     """
     if is_suppressed("degree_ambiguity"):
         return
-    
+
     if has_layer_filter:
         return  # Less ambiguous with layer filtering
-    
+    if not _WARNING_DETAILS.get():
+        warnings.warn(
+            f"Degree ambiguity: computing {degree_type or 'aggregate'} degree. "
+            "Use compute('degree', kind='intra') for within-layer degree; "
+            "warning_details() for help.",
+            MultilayerSemanticWarning,
+            stacklevel=1,
+        )
+        return
+
     message = (
         f"\n[WARNING]  Multilayer Semantic Warning: Degree ambiguity\n"
         f"   'degree' in multilayer networks can mean:\n"
@@ -389,19 +418,19 @@ def warn_degree_ambiguity(
         f"   - Aggregate degree: total degree across all layer connections\n"
         f"\n   By default, py3plex computes AGGREGATE degree (most common)\n"
     )
-    
+
     if degree_type:
         message += f"\n   Current computation: {degree_type} degree\n"
-    
+
     message += (
         f"\n[TIP] To be explicit:\n"
-        f"   1. Intra-layer only: .per_layer().compute('degree')\n"
+        f"   1. Intra-layer only: .compute('degree', kind='intra')\n"
         f"   2. Specific layer: .from_layers(L['social']).compute('degree')\n"
         f"   3. Check documentation: help(Q.nodes().compute)\n"
     )
-    
+
     message += "\n[SUPPRESS] To suppress: with suppress_warnings('degree_ambiguity'): ..."
-    
+
     warnings.warn(message, MultilayerSemanticWarning, stacklevel=3)
 
 
