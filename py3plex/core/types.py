@@ -70,7 +70,7 @@ else:
 
         def is_multigraph(self) -> bool: ...
 
-    CoreNetwork = Union[LayerGraph[NodeId], SparseMatrix]
+    CoreNetwork = Union[nx.Graph, SparseMatrix]
 
 NodeWithData = Tuple[NodeId, Dict[str, object]]
 EdgeWithoutData = Union[Tuple[NodeId, NodeId], Tuple[NodeId, NodeId, Hashable]]
@@ -84,7 +84,7 @@ class GraphProvider(Protocol[NodeId]):
     """Network storage exposed to analysis operators."""
 
     @property
-    def core_network(self) -> Optional[CoreNetwork[NodeId]]: ...
+    def core_network(self) -> Optional[Union[nx.Graph, SparseMatrix]]: ...
 
 
 class QueryableNetwork(GraphProvider[NodeId], Protocol[NodeId]):

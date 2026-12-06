@@ -574,7 +574,7 @@ class multi_layer_network(Generic[NodeId]):
         self.coupling_weight: Union[int, float] = coupling_weight
         self.layer_name_map: Dict[str, int] = {}
         self.layer_inverse_name_map: Dict[int, str] = {}
-        self.core_network: Optional[CoreNetwork[NodeId]] = None
+        self.core_network: Optional[CoreNetwork] = None
         self.directed: bool = directed
         self.node_order_in_matrix: Optional[
             Union[List[NodeId], "NodeView[int, Dict[str, object]]"]
