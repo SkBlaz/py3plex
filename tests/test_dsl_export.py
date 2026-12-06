@@ -53,6 +53,42 @@ def sample_network():
     return network
 
 
+def test_show_displays_aligned_attributes_without_pandas(capsys, monkeypatch):
+    """Display selected items, including missing positional values."""
+    result = QueryResult(
+        target="nodes",
+        items=[("B", "work"), ("A", "social")],
+        attributes={
+            "degree": {("A", "social"): 2, ("B", "work"): 1, ("C", "work"): 9},
+            "score": [0.5],
+        },
+    )
+    monkeypatch.setattr(
+        result, "to_pandas", lambda: pytest.fail("unexpected pandas conversion")
+    )
+    assert result.show() is None
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].split() == ["item", "degree", "score"]
+    assert lines[2].split() == ["('B',", "'work')", "1", "0.5"]
+    assert lines[3].split() == ["('A',", "'social')", "2", "None"]
+    assert "('C', 'work')" not in "\n".join(lines)
+
+
+def test_show_handles_empty_and_non_node_results(capsys):
+    """Empty and edge results remain displayable without changing their items."""
+    empty = QueryResult(target="nodes", items=[], attributes={"degree": {}})
+    empty.show()
+    assert capsys.readouterr().out.splitlines()[0].split() == ["item", "degree"]
+
+    edge = (("A", "social"), ("B", "work"))
+    result = QueryResult(target="edges", items=[edge], attributes={"weight": [2]})
+    result.show()
+    output = capsys.readouterr().out
+    assert str(edge) in output
+    assert "weight" in output and output.splitlines()[2].endswith("2")
+    assert result.items == [edge]
+
+
 class TestExportSpec:
     """Test ExportSpec dataclass."""
 
