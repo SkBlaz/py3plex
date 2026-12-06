@@ -1,149 +1,93 @@
 .. _advanced-dsl-chapter:
 
-Advanced Workflows: Compositional Queries Under Uncertainty
-===========================================================
+Coverage, Entity Ranking and Approximation
+==========================================
 
-Advanced DSL usage is not about longer chains. It is about controlling semantic scope, computational cost, and uncertainty propagation.
+Coverage Is Selection, Not Aggregation
+--------------------------------------
 
-Workflow Pattern 1: Grouped Selection with Coverage
-----------------------------------------------------
+The fixture below has three people and three layers. B has no replica in
+``three``; B and C tie at score two in ``one``.
+``coverage_example()`` registers the supplied score as ``book_score`` and
+executes the real DSL's top-two grouping and coverage modes.
+Scores here are deliberately supplied numbers, not centrality estimates.
 
-.. code-block:: python
+.. include:: ../_build/evidence/coverage_input.txt
 
-    from py3plex.dsl import Q, L
+.. include:: ../_build/evidence/coverage.txt
 
-    result = (
-        Q.nodes()
-         .from_layers(L['*'])
-         .compute('degree')
-         .per_layer()
-           .top_k(10, 'degree')
-         .end_grouping()
-         .coverage(mode='at_least', k=2)
-         .execute(network)
-    )
+In this implementation, the truncated descending top-k keeps C rather than
+B at the tied cutoff in ``one``. It uses the lexicographically larger
+replica identifier there, then orders retained equal-score rows by ascending
+ID. This is a deterministic selection policy, not a substantive difference
+in score. The independent case-study helper instead declares an ascending-ID
+cutoff policy; its behavior must not be inferred from the DSL.
 
-Judgment point: coverage threshold controls strictness. ``all`` can be too restrictive in heterogeneous systems.
-Do not use coverage when the analysis target is deliberately layer-specific; cross-layer intersection logic can erase exactly the heterogeneity you are trying to study.
+Coverage compares physical IDs, but returns **selected replicas**, not one
+row per person. Passing coverage does not restore replicas excluded by
+top-k. ``any`` keeps the union; ``all`` requires all formed groups;
+``at_least(k=2)`` requires two; ``fraction(p=2/3)`` requires
+:math:`\lceil p\,g\rceil=2` of g=3 groups.
+Absent replicas do not count as hits.
 
-Workflow Pattern 2: UQ-Aware Ranking
+The denominator is the number of groups formed from rows entering grouping,
+before top-k and coverage. A formed group emptied by top-k still counts;
+a requested layer with **no entering rows** creates no group and does not
+count. An empty network has no groups and returns no items.
+Tests exercise both empty-group and absent-group cases.
+This denominator is not necessarily the number of declared network layers.
+
+From Replica Rows to a Ranked Person Table
+------------------------------------------
+
+We choose a separate entity statistic: sum the original supplied scores
+over the three declared layers, with missing replicas zero. Order by
+decreasing sum, then ascending person ID. This is not a coverage count
+or a sum over selected rows alone.
+
+.. literalinclude:: ../../scripts/book_companion.py
+   :pyobject: entity_scores
+   :language: python
+
+.. include:: ../_build/evidence/entity_order.txt
+
+Coverage eligibility and this ordering must be composed explicitly if both
+are desired. The social chapter does so and prints layer-hit counts alongside
+the aggregate score.
+
+One Measured Approximation Trade-off
 ------------------------------------
 
-.. code-block:: python
+``measured_betweenness()`` runs exact Brandes and NetworkX's k=32 source
+sampled estimator on the **same** seeded Barabasi--Albert graph:
+250 vertices, 741 edges, seed 42, no layers, unit edge costs.
+The use of one simple graph isolates approximation, not representation.
 
-    result = (
-        Q.nodes()
-         .compute('pagerank')
-         .uq(method='bootstrap', n_samples=100, seed=42)
-         .order_by('-pagerank')
-         .limit(20)
-         .execute(network)
-    )
+.. include:: ../_build/evidence/performance.txt
 
-Interpretive warning: confidence intervals quantify algorithm/data perturbation under a model; they do not validate domain truth.
-Interpretive warning: interval overlap does not imply irrelevance, and non-overlap does not imply biological or social truth; both depend on model choice, data quality, and estimand definition.
+.. include:: ../_build/evidence/performance_environment.txt
 
-Workflow Pattern 3: Temporal Slicing
-------------------------------------
+Each method is measured once with a monotonic wall clock and
+``tracemalloc`` peak Python allocation. This is not process RSS or native
+allocation accounting. The top-ten overlap uses the same ascending-ID
+tie break. Runtime and memory are environment-specific observations, not
+a speed guarantee; the full maximum absolute score error is recorded too.
+The build's Python, platform, machine, CPU count and package versions are
+in ``manifest.json``. On CI, ``environment.txt`` additionally records the
+CPU model and TeX versions; the archive links the table to that hardware.
 
-.. code-block:: python
+.. literalinclude:: ../../scripts/book_companion.py
+   :pyobject: measured_betweenness
+   :language: python
 
-    temporal = (
-        Q.edges()
-         .during(100.0, 150.0)
-         .from_layers(L['transport'])
-         .execute(temporal_network)
-    )
+Check exact scores for borderline candidates before treating the sampled
+top ten as the final selection.
 
-Judgment point: time-window boundaries can dominate observed effects. Report window design choices explicitly.
-Here ``.during()`` is intended as stable public DSL syntax for temporal windowing, not merely illustrative pseudocode.
+Uncertainty of the Whole Selection
+----------------------------------
 
-Composability vs Readability
-----------------------------
-
-As pipelines grow, readability declines. Recommended practices:
-
-* split complex pipelines into named stages,
-* log final query strings or AST hashes,
-* avoid mixing exploratory and production logic in one chain.
-
-Performance and Approximation
------------------------------
-
-For larger networks:
-
-* use selective layer scopes before expensive measures,
-* use approximations when ranking is sufficient,
-* record approximation parameters in outputs.
-
-Never present approximate outputs as exact without explicit disclosure.
-
-Static Review Before Execution
-------------------------------
-
-Current DSL tooling includes a static-analysis layer in ``py3plex.dsl.lint``.
-Use it before long or expensive runs when a query depends on fragile layer names,
-schema assumptions, or expensive full scans.
-
-.. code-block:: python
-
-    from py3plex.dsl import Q
-    from py3plex.dsl.lint import lint
-
-    query = Q.nodes().where(degree__gt=5).compute('pagerank').to_ast()
-    diagnostics = lint(query, graph=network)
-    for diagnostic in diagnostics:
-        print(diagnostic.code, diagnostic.message)
-
-This does not replace execution-time validation.  It is an early warning layer
-for unknown layers, unknown attributes, type mismatches, redundant predicates,
-and performance hazards.
-
-Graph Programs and Rewrites
----------------------------
-
-For reusable workflows that must be inspected, transformed, or compared,
-``py3plex.dsl.program`` exposes ``GraphProgram`` objects.  The practical use
-case is not "more abstraction"; it is auditable program identity, rewrite
-history, cost estimates, and execution fingerprints.
-
-.. code-block:: python
-
-    from py3plex.dsl import Q
-    from py3plex.dsl.program import GraphProgram, apply_rewrites
-
-    program = GraphProgram.from_ast(Q.nodes().compute('degree').to_ast())
-    optimized = apply_rewrites(program)
-    result = optimized.execute(network)
-
-When reviewing a rewritten program, verify that optimization did not change the
-analysis population, grouping semantics, or uncertainty configuration.
-
-Scaling and Cross-Run Workflows
--------------------------------
-
-The advanced DSL ecosystem now includes adjacent infrastructure:
-
-* ``py3plex.out_of_core`` for supported streaming query shapes over disk-backed
-  edge data,
-* ``py3plex.meta`` for pooling comparable network statistics across networks,
-* ``py3plex.experiments`` for persisting run metadata and artifacts.
-
-These tools are most valuable when they preserve the same query semantics while
-making larger or repeated analyses auditable.  They should not be used to hide
-unsupported query patterns or incompatible effect definitions.
-
-Advanced Checklist
-------------------
-
-Before finalizing an advanced query workflow:
-
-1. verify semantic scope (global vs per-layer),
-2. verify uncertainty configuration,
-3. verify seeds and provenance capture,
-4. verify that outputs answer the intended question.
-
-Synthesis: Managing Complexity Creep
-------------------------------------
-
-Advanced pipelines fail most often through complexity creep: each added clause is locally reasonable, but the combined workflow becomes hard to audit. Treat readability, explicit assumptions, and provenance capture as first-class constraints, not post-hoc cleanup tasks.
+The social case reruns independent layer computation, top-k, coverage and
+entity ranking in every edge-bootstrap replicate. It reports both ranks and
+final-set membership. That distinction matters: a confidence interval for a
+single metric does not describe whether an item survives the full selection
+procedure.

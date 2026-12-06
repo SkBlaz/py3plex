@@ -42,6 +42,7 @@ tests/*.png
 
 # Virtual environment
 .venv/
+.book-venv/
 venv/
 
 # Test and coverage reports

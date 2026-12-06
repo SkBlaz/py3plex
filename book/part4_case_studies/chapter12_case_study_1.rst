@@ -1,112 +1,96 @@
-Case Study 1 — Social Multiplex: Influence vs Brokerage
-=========================================================
+Social Multiplex: Representation and Selection
+==============================================
 
-Research Question
------------------
+**Status: constructed synthetic example, not an empirical social study.**
+People A--E and their relations are invented. No influence or communication
+behavior was observed. All tables in this chapter are generated at build time
+by ``scripts/book_companion.py``; CSVs and raw replicates accompany the PDF.
 
-How does influence ranking change when friendship, collaboration, and mentorship ties are modeled as separate layers instead of a single flattened graph?
+Data and Controlled Design
+--------------------------
 
-Data and Representation Choices
--------------------------------
+``social_network()`` defines friendship as A--B--C--D--E,
+collaboration as A--C, B--C, C--D, D--E, and mentorship as
+A--D, B--D, C--D, D--E. Every person occurs in every layer.
+Each unordered pair of a person's replicas has one identity edge.
+All edges are undirected, with unit strength and unit path cost.
 
-We represent each person as replicas across three layers:
+The first comparison changes **representation only**, holding the metric and
+physical population fixed. The projection takes the union of domain ties,
+collapses repeated endpoint pairs, and omits identity self-links.
+The supra graph retains all 15 replicas and their identity edges.
+Degree is an unnormalized neighbor count; supra degree includes identity
+edges. Betweenness is unweighted shortest-path betweenness, endpoints excluded,
+with NetworkX normalization on the respective graph's vertex count.
+Supra person scores are the sum of their three replica scores.
+Absolute normalized scores are not on the same scale across representations;
+compare rankings, not a purported increase in influence.
 
-* ``friendship``
-* ``collaboration``
-* ``mentorship``
+.. include:: ../_build/evidence/social_control.txt
 
-Contestable choice: inter-layer edges connect replicas of the same person with uniform coupling weight. This simplifies identity continuity but may underrepresent context switching costs.
+The table separates degree from betweenness: reading within either pair of
+columns compares representation; moving between metrics changes the question.
+In this constructed network, both representations retain D at the top.
+The other rankings depend on both representation and metric.
 
-Baseline: Flattened Analysis
-----------------------------
+Selection Policy Is a Separate Intervention
+-------------------------------------------
 
-.. code-block:: python
+Now ``repeated_selection()`` explicitly induces each layer graph, removes
+coupling edges, and computes normalized betweenness independently.
+It retains exactly two replicas per layer, breaking equal scores by ascending
+person ID. Coverage requires at least two layer selections. The final person
+ranking sums **all three layer scores**, not only selected scores, and orders
+eligible people by decreasing sum then ascending ID.
+No absent replicas occur here; elsewhere they contribute zero to this sum.
 
-    flat = network.flatten_to_monoplex(method='union')
-    # Run standard centrality on flattened graph
+.. literalinclude:: ../../scripts/book_companion.py
+   :pyobject: repeated_selection
+   :language: python
 
-Flattened ranking highlights well-connected generalists. It cannot distinguish whether influence comes from one dominant layer or cross-layer brokerage.
+.. include:: ../_build/evidence/social_selection.txt
 
-Multilayer Analysis
--------------------
+This is repeated within-layer prominence, not cross-layer brokerage.
+The independent calculation uses a different graph and normalization from
+supra betweenness. Coverage further changes the eligible population; neither
+change can be attributed to representation alone.
+The disconnected-path counterexample in the algorithms chapter explains why
+the word "broker" would overstate this result.
 
-.. code-block:: python
+Rerunning the Whole Procedure
+-----------------------------
 
-    from py3plex.dsl import Q, L
+``social_uncertainty()`` uses 100 replicates from NumPy's generator, seed 42.
+Within each layer, it samples that layer's four observed edges **with
+replacement**, using four draws. Repeated draws collapse to presence, so
+distinct ties can disappear. All replicas and all identity edges remain.
+Different layers are sampled independently. Every replicate reruns the
+layer-specific betweenness, top-two rule, coverage, entity summation and final
+top-three selection.
 
-    per_layer = (
-        Q.nodes()
-         .from_layers(L['friendship'] + L['collaboration'] + L['mentorship'])
-         .compute('degree', 'betweenness_centrality')
-         .per_layer()
-           .top_k(15, 'betweenness_centrality')
-         .end_grouping()
-         .coverage(mode='at_least', k=2)
-         .execute(network)
-    )
+This is a specified edge-observation bootstrap model, not an estimate of
+survey uncertainty: it assumes exchangeable observations within layers and
+ignores correlations between people's ties. Missingness and correlated
+construction bias are not accounted for. The fixed couplings are irrelevant
+to the layer-only calculation; they would matter to supra-path uncertainty.
+See [Efron1979]_ for the resampling principle, not for validation of this
+particular network observation model.
 
-Key finding: several individuals absent from flattened top-k appear repeatedly as high-brokerage nodes across layers.
+.. include:: ../_build/evidence/social_uq.txt
 
-Tiny Result Table (Illustrative)
---------------------------------
+Ranks above describe the score ordering of **all five people** in each
+replicate, including those subsequently excluded by coverage.
+Top-three frequency instead counts membership in the **final eligible**
+top-three set; that set may contain fewer than three people.
+Zero-score ties use ascending IDs, which explains why a person with zero
+betweenness can still be selected. Eligibility is not substantive importance.
 
-.. list-table::
-   :header-rows: 1
+For ordering D relative to C, the paired difference is computed within each
+replicate before summarization:
 
-   * - Rank position
-     - Flattened top-k
-     - Multilayer brokerage top-k
-   * - 1
-     - P07
-     - P12
-   * - 2
-     - P03
-     - P07
-   * - 3
-     - P11
-     - P19
-   * - 4
-     - P12
-     - P03
-   * - 5
-     - P25
-     - P11
+.. include:: ../_build/evidence/paired.txt
 
-Interpretive shift: P12 looks secondary in flattened degree but becomes first-ranked under cross-layer brokerage because it links mentorship and collaboration substructures.
-
-Why Multilayer Changed the Result
----------------------------------
-
-Flattening merged semantically different ties and amplified dense collaboration clusters. The multilayer query isolated cross-context connectors that are structurally modest in any single layer but strategically important across layers.
-
-Fragile Assumptions
--------------------
-
-1. Uniform inter-layer coupling may overstate identity continuity.
-2. Missingness differs by layer (mentorship ties are often underreported).
-3. Top-k thresholds are sensitive to layer size imbalance.
-
-Robustness Checks
------------------
-
-.. code-block:: python
-
-    uq_result = (
-        Q.nodes()
-         .compute('betweenness_centrality')
-         .uq(method='bootstrap', n_samples=100, seed=42)
-         .execute(network)
-    )
-
-We treat rank changes within confidence overlap as ambiguous rather than definitive.
-Under bootstrap/UQ, the top-3 set remained stable while positions 4–8 swapped frequently, so we report a robust core and a contingent middle tier rather than a single rigid ordering.
-
-Transferable Lesson
--------------------
-
-If the practical question concerns cross-context brokerage, flattened centrality is usually a poor proxy. Layer-aware selection with explicit coverage criteria is more informative.
-
-Local Caveat
-------------
-
-This case relies on relatively stable layer definitions. If labels such as "mentorship" and "collaboration" are noisy or drift over time, cross-layer brokerage can be spuriously inflated or suppressed, directly altering who appears "strategically central."
+The printed 5%--95% ranges are empirical replicate quantiles, not claims of
+90% population coverage. A difference range crossing zero precludes a
+uniform ordering under this model. Marginal score-interval overlap would not
+answer the paired question. The full arrays are in ``social_replicates.json``.

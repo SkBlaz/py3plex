@@ -87,23 +87,38 @@ jobs:
     
     - name: Build Book PDF
       run: |
-        source .venv/bin/activate
-        cd book
-        echo " Building Book PDF..."
-        # Build LaTeX source files
-        sphinx-build -b latex . _build/latex --keep-going
-        cd _build/latex
-        # Use latexmk for better dependency handling and automatic reruns
-        latexmk -pdf -interaction=nonstopmode -f py3plex_book.tex || true
-        # Check if PDF was generated
-        if [ -f "py3plex_book.pdf" ] && [ -s "py3plex_book.pdf" ]; then
-          PDF_SIZE=$(wc -c < py3plex_book.pdf)
-          echo " Book PDF generated successfully ($PDF_SIZE bytes)"
-        else
-          echo " Book PDF generation failed - file not created or empty"
-          exit 1
-        fi
+        uv venv --python 3.12 .book-venv
+        uv pip sync --python .book-venv/bin/python --require-hashes book/requirements.lock
+        uv pip install --python .book-venv/bin/python --no-deps --no-build-isolation .
+        .book-venv/bin/python -m pytest tests/test_book_companion.py -v
+        mkdir -p book/_build/evidence
+        {
+          uname -a
+          lscpu
+          .book-venv/bin/python --version
+          pdflatex --version
+          latexmk --version
+        } > book/_build/evidence/environment.txt
+        .book-venv/bin/sphinx-build -W -b latex book book/_build/latex
+        cd book/_build/latex
+        latexmk -pdf -halt-on-error -interaction=nonstopmode py3plex_book.tex
+        cd ../../..
+        .book-venv/bin/python scripts/check_book_pdf.py book/_build/latex/py3plex_book.pdf
+        git archive --format=tar.gz HEAD --output=book/_build/companion-source.tar.gz
       timeout-minutes: 10
+
+    - name: Upload book companion and exact source
+      uses: actions/upload-artifact@v4
+      with:
+        name: book-companion
+        path: |
+          book/_build/latex/py3plex_book.pdf
+          book/_build/latex/py3plex_book.log
+          book/_build/evidence/
+          book/_build/companion-source.tar.gz
+          book/requirements.lock
+        if-no-files-found: error
+        retention-days: 90
     
     - name: Assemble published documentation
       run: |

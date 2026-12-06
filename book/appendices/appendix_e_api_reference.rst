@@ -1,97 +1,60 @@
 .. _appendix-e:
 
-Appendix E: Extended API and DSL Reference
-==========================================
+Versioned Capability Navigation
+===============================
 
-This appendix is lookup-oriented reference. Conceptual interpretation belongs in Chapters 9–11 and foundational semantics in Chapters 2–4.
+These links pin the py3plex 2.0.94 source baseline. For the revised
+manuscript and companion, use the exact source commit in its manifest.
 
-Core API (Minimal Reference)
-----------------------------
+* `Replica data structures
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/core>`_
+  and `DSL builder, registry and executor
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/dsl>`_.
+* `Algorithms and community detection
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/algorithms>`_
+  (``py3plex/algorithms``), with robustness helpers in ``py3plex/centrality``.
+* `Algebraic paths, closures and fixed points
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/algebra>`_
+  (``py3plex/algebra``), and `semiring registry and witnesses
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/semiring>`_.
+* `Embedding primitives and evaluation
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/ml/embedding>`_
+  (``py3plex/ml/embedding``), and `NetMF / MetaPath2Vec
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/embeddings>`_.
+* `Static DSL analysis
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/dsl/lint>`_
+  (``py3plex/dsl/lint``), and `GraphProgram / rewrites
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/dsl/program>`_
+  (``py3plex/dsl/program``).
+* `Meta-analysis pooling
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/meta>`_
+  (``py3plex/meta``), and `experiment records
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/experiments>`_.
+* `Streaming query execution
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/out_of_core>`_
+  (``py3plex/out_of_core``), and `optimizer metadata
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/optimizer>`_.
+* `Dynamics
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/dynamics>`_,
+  `uncertainty
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/uncertainty>`_,
+  `I/O
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/io>`_
+  and `visualization
+  <https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/py3plex/visualization>`_.
 
-.. code-block:: python
+Exact arguments and optional dependency requirements live in those source
+docstrings and tests.
 
-    from py3plex.core import multinet
-    net = multinet.multi_layer_network(directed=False)
-    net.add_edges([['A', 'social', 'B', 'social', 1]], input_type='list')
-    layers = net.layers
+.. _gui-chapter:
 
-DSL Builder Quick Reference
----------------------------
+Experimental Interface
+----------------------
 
-.. code-block:: python
-
-    from py3plex.dsl import Q, L
-
-    result = (
-        Q.nodes()
-         .from_layers(L['social'])
-         .where(degree__gt=3)
-         .compute('degree')
-         .order_by('-degree')
-         .limit(10)
-         .execute(net)
-    )
-
-String DSL Quick Reference
---------------------------
-
-.. code-block:: python
-
-    from py3plex.dsl import execute_query
-    execute_query(net, 'SELECT nodes WHERE layer="social" COMPUTE degree')
-
-Common Measures
----------------
-
-``degree``, ``betweenness_centrality``, ``closeness_centrality``, ``pagerank``, ``clustering``
-
-Current Advanced Surfaces
--------------------------
-
-This compact reference lists the repository additions used elsewhere in the
-book.  Treat these as entry points, then inspect module docstrings and examples
-for supported arguments.
-
-``py3plex.dsl.lint``
-  ``lint(query_ast, graph=network)`` and ``explain(query_ast, graph=network)``
-  for static diagnostics before execution.
-
-``py3plex.dsl.program``
-  ``GraphProgram.from_ast(...)``, ``apply_rewrites(...)``,
-  ``estimate_program_cost(...)``, and program fingerprints for reusable DSL
-  workflows.
-
-``py3plex.algebra`` / ``py3plex.semiring``
-  Semiring registry, path, closure, fixed-point, and witness utilities.
-
-``py3plex.embeddings`` / ``py3plex.ml.embedding``
-  NetMF, MetaPath2Vec, Node2Vec, DeepWalk, LINE, multiplex embeddings, link
-  operators, and evaluation helpers.
-
-``py3plex.out_of_core``
-  ``OutOfCoreNetwork`` plus streaming execution helpers for supported
-  disk-backed query patterns.
-
-``py3plex.meta`` and ``py3plex.experiments``
-  Meta-analysis builders/results and filesystem-backed experiment records for
-  reproducible multi-run comparisons.
-
-Result Export
--------------
-
-.. code-block:: python
-
-    df = result.to_pandas()
-    result.to_json()
-
-CLI Hint
---------
-
-.. code-block:: bash
-
-    python -m py3plex --help
-
-Reference Boundary Note
------------------------
-
-If semantics or claim interpretation is at stake, return to Chapters 2–4 and 9–11. This appendix intentionally omits methodological argument and focuses on navigable syntax lookup.
+The `GUI source
+<https://github.com/SkBlaz/py3plex/tree/dc3791d4bbea9cbcd8a1554f4c14d22898dcb7a4/gui>`_
+is separate from the companion build. GUI state and exports are not tested
+as a replay path for these calculations. To reproduce a ranking explored
+interactively, record its data, metric, selected layers and parameters in
+a script; :ref:`dsl-chapter` shows why equal-looking layer selections can
+compute different scores.

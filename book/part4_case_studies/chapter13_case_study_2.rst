@@ -1,87 +1,63 @@
-Case Study 2 — Biological Multilayer: Robust Signal or Layer Artifact?
-=======================================================================
+Gene-Labelled Networks: PageRank and a Null Comparison
+======================================================
 
-This chapter is written as an inference audit for biological interpretation: the central question is not only "which genes rank high," but whether that ranking survives mechanistic separation of layers.
+**Status: constructed synthetic example.** GA--GE are labels, not measured
+genes. This example audits a selection rule and supplies no biological
+validation.
 
-Research Question
------------------
+Exact Construction and Estimand
+-------------------------------
 
-Do high-centrality genes remain high across interaction layers (PPI, regulation, co-expression), or are "hub" claims layer artifacts?
+``biology_network()`` relabels the previous chapter's five-person fixture:
+friendship becomes PPI, collaboration becomes regulation, mentorship becomes
+coexpression. These are deliberately artificial, undirected layers; in a
+real regulatory model the direction decision must be justified.
+Edge confidence is deterministically assigned from the ordered sequence
+0.25, 0.5, 0.75, 1.0. These are toy transition strengths, **not calibrated
+probabilities** or distances.
 
-Representation and Contestable Choices
---------------------------------------
+Within each induced layer, weighted PageRank uses ``confidence`` as transition
+strength, damping 0.85, uniform teleportation and dangling-node redistribution,
+tolerance ``1e-12`` and maximum 1000 iterations. Parallel strengths are summed.
+The unweighted baseline replaces all strengths with one.
+Each run selects two replicas per layer and requires two layer hits.
+Entity scores sum the independently normalized layer PageRanks; ties use
+ascending gene-label ID. Couplings are excluded from both computations.
 
-Layers:
+.. include:: ../_build/evidence/biology.txt
 
-* ``ppi`` (physical interactions)
-* ``regulatory``
-* ``coexpression``
+Only compliance with this rule has been established. A retained label is
+neither "less likely to be an artifact" nor evidence of cross-pathway
+involvement. The labels and confidence ordering are construction choices.
 
-Contestable choice: we treat all edges as unweighted in the baseline, then compare against a weighted sensitivity run to test whether confidence scores materially reorder the candidates.
+A Null That Respects Observability
+----------------------------------
 
-Naive Alternative
------------------
+``biology_audit()`` produces 100 seeded configuration-model replicates.
+Each layer retains the complete observed replica population, including
+isolates, and every replica's degree. The model pairs stubs independently
+within each layer, allowing loops and parallel edges. It randomly assigns
+the original layer's confidence multiset to those edges.
+Identity edges remain fixed. PageRank runs on the resulting layer
+**multigraph**, retaining parallel channels; it does not simplify the null
+back to a presence graph.
 
-A flattened analysis can identify global hubs quickly, but it mixes mechanistically different relations and tends to overweight denser layers.
+The last column reports the fraction of null replicates in which the same
+top-two/coverage procedure retains each label. It is a null retention
+frequency, not a p-value or artifact probability.
+Preserved high degree can itself explain frequent selection. The null
+ignores shared assay bias and dependence between layers, and its loop model
+may be unsuitable for a real interaction assay.
 
-Layer-Aware Workflow
---------------------
+An Independent Target Is Missing
+--------------------------------
 
-.. code-block:: python
-
-    from py3plex.dsl import Q, L
-
-    result = (
-        Q.nodes()
-         .from_layers(L['ppi'] + L['regulatory'] + L['coexpression'])
-         .compute('degree', 'pagerank', 'betweenness_centrality')
-         .per_layer()
-           .top_k(25, 'pagerank')
-         .end_grouping()
-         .coverage(mode='at_least', k=2)
-         .execute(network)
-    )
-
-Interpretation: nodes retained after coverage filtering are less likely to be single-layer artifacts.
-
-Uncertainty and Stability
--------------------------
-
-.. code-block:: python
-
-    stable = (
-        Q.nodes()
-         .compute('pagerank')
-         .uq(method='stratified_perturbation', n_samples=80, seed=42)
-         .execute(network)
-    )
-
-This estimates ranking stability under structured perturbation. We do not interpret narrow intervals as biological certainty; they quantify model-internal stability only.
-In our weighted-vs-unweighted sensitivity comparison, 4 of the top 10 genes remained unchanged, 3 moved within the top 10, and 3 dropped out when confidence weights were applied.
-
-What Flattening Missed
-----------------------
-
-Flattening promoted genes central in co-expression only. This is not just a technical nuisance: co-expression density can reflect assay-wide covariance that is biologically broad but mechanistically weak, so flattening can overprioritize correlation-rich modules over regulatory or interaction-critical genes. Multilayer filtering identified a smaller set with repeated prominence across mechanistically different layers, yielding candidates more consistent with cross-pathway involvement.
-
-Fragile Assumptions
--------------------
-
-1. Layer construction pipelines can introduce correlated bias.
-2. Edge confidence scores are heterogeneous across sources.
-3. Inter-layer coupling choice affects cross-layer persistence claims.
-
-Operational note: in this chapter, "cross-layer persistence" means a gene remains in the top-k under at least two mechanistically distinct layers after per-layer ranking and coverage filtering.
-
-Reproducibility Practices
--------------------------
-
-* fixed random seeds,
-* archived input snapshots,
-* recorded query configuration,
-* reported software versions and environment metadata.
-
-Transferable Lesson
--------------------
-
-In biological multilayer studies, "important gene" claims should usually be phrased as model-conditional and layer-conditional unless cross-layer persistence is demonstrated; this is specifically a guard against mistaking co-expression abundance for multi-mechanism relevance.
+A genuine biological analysis needs identified assay snapshots, documented
+observability, and an independent target not used to define the layers
+(for example, prospectively held-out functional measurements).
+This companion contains **no such target**, so no biological mechanism,
+enrichment, predictive accuracy or validation claim is made.
+deepNF [Gligorijevic2018]_ is a primary source for a different, evaluated
+protein-function prediction method, not external validation of our toy
+selection rule. Repeated prominence can nominate candidates for that next
+experiment; it cannot substitute for it.

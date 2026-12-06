@@ -1,10 +1,11 @@
-======================================================
+==================================================
 Practical Multilayer Network Analysis with Py3plex
-======================================================
+==================================================
 
 .. raw:: latex
 
    \frontmatter
+   \setcounter{secnumdepth}{-1}
 
 .. toctree::
    :maxdepth: 1
@@ -14,6 +15,7 @@ Practical Multilayer Network Analysis with Py3plex
 .. raw:: latex
 
    \mainmatter
+   \setcounter{secnumdepth}{2}
 
 .. toctree::
    :maxdepth: 2
@@ -29,17 +31,15 @@ Practical Multilayer Network Analysis with Py3plex
    part3_dsl/chapter08_intro_dsl
    part3_dsl/chapter09_builder_api_explain
    part3_dsl/chapter10_advanced_queries_workflows
-   part3_dsl/chapter11_limitations_stability
    part4_case_studies/chapter12_case_study_1
    part4_case_studies/chapter13_case_study_2
    part4_case_studies/chapter14_case_study_3
    part5_systems/chapter15_testing_validation
    part5_systems/chapter16_reproducible_environments
-   part5_systems/chapter17_gui_overview
 
 .. raw:: latex
 
-   \backmatter
+   \appendix
 
 .. toctree::
    :maxdepth: 2
@@ -50,6 +50,11 @@ Practical Multilayer Network Analysis with Py3plex
    appendices/appendix_c_validation_scripts
    appendices/appendix_d_error_handling
    appendices/appendix_e_api_reference
+
+.. raw:: latex
+
+   \backmatter
+   \setcounter{secnumdepth}{-1}
 
 .. toctree::
    :maxdepth: 1

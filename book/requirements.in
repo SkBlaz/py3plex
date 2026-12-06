@@ -1,0 +1,19 @@
+# Companion environment: CPython 3.12, Linux x86_64.
+# Install the checked-out py3plex source separately with --no-deps.
+numpy==1.26.4
+scipy==1.13.1
+networkx==3.5
+matplotlib==3.10.3
+pandas==2.2.3
+scikit-learn==1.5.2
+seaborn==0.13.2
+bitarray==3.0.0
+tqdm==4.67.1
+sphinx==9.0.4
+sphinx-rtd-theme==3.1.0
+setuptools==75.8.0
+wheel==0.45.1
+cython==3.0.12
+pytest==8.4.2
+pytest-timeout==2.4.0
+hypothesis==6.131.9
