@@ -126,3 +126,6 @@ tmp/
 
 # Lean / Lake build artifacts (formal/)
 formal/.lake/
+
+# Local feedback specifications and paired benchmark output reports
+/feedback/

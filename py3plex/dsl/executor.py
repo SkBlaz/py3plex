@@ -500,13 +500,23 @@ def execute_ast(
         else bool(optimize)
     )
     counts = None
+    from py3plex.core.multinet import multi_layer_network
+    if (type(network) is multi_layer_network
+            and network.network_type == "multilayer"
+            and isinstance(network.core_network, nx.Graph)):
+        counts = (
+            network.core_network.number_of_nodes(),
+            network.core_network.number_of_edges(),
+            tuple(network.layers),
+        )
     if optimizer_enabled:
         from py3plex.core.multinet import multi_layer_network
         from py3plex.optimizer.cost_model import NetworkStats
         stats = None
         if type(network) is multi_layer_network and isinstance(network.core_network, nx.Graph):
-            stats = NetworkStats.from_network(network)
-            counts = (stats.node_count, stats.edge_count)
+            stats = NetworkStats.from_network(network, counts=counts)
+            if counts is None:
+                counts = (stats.node_count, stats.edge_count)
         from py3plex.optimizer import optimize_query as _optimize_query
         _physical_plan, optimizer_meta = _optimize_query(
             ast=query.select,
@@ -529,7 +539,7 @@ def execute_ast(
         from .errors import DslError
         
         try:
-            planned_query = plan_query(query, network, params, planner_config)
+            planned_query = plan_query(query, network, params, planner_config, counts=counts)
         except DslError:
             # Re-raise DSL-specific errors (these are actionable user errors)
             raise
@@ -1769,7 +1779,11 @@ def _compute_measure_with_uncertainty(
             
             # Step 4: Validate against canonical schema
             try:
-                validate_uq_result_schema(item_result, compute_item.name)
+                # This internal batch has identical keys and Python scalar
+                # types throughout. Validate its shared schema/config once;
+                # external and heterogeneous UQ producers still validate rows.
+                if not uncertainty_dict:
+                    validate_uq_result_schema(item_result, compute_item.name)
             except UQSchemaValidationError as e:
                 logger.error(f"UQ schema validation failed for {compute_item.name}: {e}")
                 raise

@@ -33,6 +33,7 @@ import networkx as nx
 import numpy as np
 
 from py3plex.core import multinet
+from py3plex.core.nx_compat import _add_multiedges
 from py3plex.exceptions import AlgorithmError
 
 
@@ -170,12 +171,14 @@ def _bootstrap_edges(network, rng, pool=None):
     for index in draws:
         counts[index] = counts.get(index, 0) + 1
     # Reserve every original key before allocating keys for repeated draws.
-    for index in counts:
-        _add_sample_edge(sample.core_network, *edges[index])
-    for index, count in counts.items():
-        source, target, _, attrs = edges[index]
-        for _ in range(count - 1):
-            _add_sample_edge(sample.core_network, source, target, None, attrs)
+    _add_multiedges(sample.core_network, (
+        (source, target, key, attrs)
+        for source, target, key, attrs in (edges[index] for index in counts)
+    ))
+    _add_multiedges(sample.core_network, (
+        (edges[index][0], edges[index][1], None, edges[index][3])
+        for index, count in counts.items() for _ in range(count - 1)
+    ))
     return sample
 
 

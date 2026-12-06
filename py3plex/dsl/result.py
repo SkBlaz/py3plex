@@ -23,6 +23,47 @@ _EXPLANATION_ATTRS = {
 }
 
 
+def _copy_complete_graph(graph: Any) -> Any:
+    """Copy standard NetworkX storage in the same order as ``Graph.copy``.
+
+    Attribute dictionaries are shallow copies, matching NetworkX. Subclasses
+    retain their factory and copy hooks through the normal implementation.
+    """
+    import networkx as nx
+
+    if type(graph) not in (nx.Graph, nx.DiGraph, nx.MultiGraph, nx.MultiDiGraph):
+        return graph.copy()
+    if any(type(attrs) is not dict for attrs in graph._node.values()):
+        return graph.copy()
+    result = graph.__class__()
+    result.graph.update(graph.graph)
+    result._node.update((node, attrs.copy()) for node, attrs in graph._node.items())
+    result._adj.update((node, {}) for node in graph)
+    directed = graph.is_directed()
+    if directed:
+        result._pred.update((node, {}) for node in graph)
+    reverse = result._pred if directed else result._adj
+    for source, neighbors in graph._adj.items():
+        for target, data in neighbors.items():
+            if graph.is_multigraph():
+                keys = result._adj[source].get(target)
+                if keys is None:
+                    keys = {}
+                    result._adj[source][target] = keys
+                    reverse[target][source] = keys
+                for key, attrs in data.items():
+                    if type(attrs) is not dict:
+                        return graph.copy()
+                    keys[key] = attrs.copy()
+            else:
+                if type(data) is not dict:
+                    return graph.copy()
+                attrs = data.copy()
+                result._adj[source][target] = attrs
+                reverse[target][source] = attrs
+    return result
+
+
 def _json_safe(value: Any) -> Any:
     """Convert common scientific Python values to JSON-compatible values."""
     if isinstance(value, dict):
@@ -967,7 +1008,7 @@ class QueryResult:
         # Create subgraph with result items
         if self.target == "nodes":
             if len(self.items) == len(G) and set(self.items) == set(G):
-                subgraph = G.copy()
+                subgraph = _copy_complete_graph(G)
             else:
                 subgraph = G.subgraph(self.items).copy()
 

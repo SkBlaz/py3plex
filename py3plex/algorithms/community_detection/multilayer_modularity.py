@@ -95,7 +95,13 @@ def multilayer_modularity(
     total = 0.0
     for i, layer in enumerate(layers):
         rows = indices[layer]
-        block = adjacency[rows, :][:, rows].tocoo()
+        # Contiguous layers need no fancy-index arrays. Do not reorder sparse
+        # entries: their reduction order is part of the float parity contract.
+        selector = (
+            slice(rows[0], rows[-1] + 1)
+            if rows and rows[-1] - rows[0] + 1 == len(rows) else rows
+        )
+        block = adjacency[selector, :][:, selector].tocoo()
         mass = float(block.data.sum())
         total += mass
         groups = np.asarray(list(membership[layer].values()))
