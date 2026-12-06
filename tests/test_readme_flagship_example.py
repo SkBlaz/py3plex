@@ -13,11 +13,34 @@ from py3plex.core import multinet
 from py3plex.dsl import Q, UQ
 
 
+def test_readme_quickstart(capsys):
+    """The published quickstart displays the mean across matching replicas."""
+    readme = Path(__file__).resolve().parents[1] / "README.md"
+    section = readme.read_text(encoding="utf-8").split("## Quickstart", 1)[1]
+    source = section.split("\n```python\n", 1)[1].split("\n```", 1)[0]
+    namespace = {}
+    exec(compile(source, str(readme), "exec"), namespace)
+
+    network = namespace["network"]
+    result = namespace["result"]
+    expected = Q.nodes().where(degree__gt=5).compute("degree_centrality").execute(network)
+    values = expected.attributes["degree_centrality"]
+    mean = sum(values[item] for item in expected.items) / len(expected.items)
+    assert result.attributes["mean_centrality"]["__global__"] == pytest.approx(mean)
+    lines = capsys.readouterr().out.splitlines()
+    assert "mean_centrality" in lines[0]
+    assert len(lines) == 3
+    assert str(result.attributes["mean_centrality"]["__global__"]) in lines[2]
+
+
 def test_flagship_readme_example(monkeypatch):
     """Execute the published example and verify that it produces a ranked table."""
     monkeypatch.setenv("MPLBACKEND", "Agg")
     readme = Path(__file__).resolve().parents[1] / "README.md"
-    snippet = readme.read_text(encoding="utf-8").split("\n```python\n", 1)[1]
+    section = readme.read_text(encoding="utf-8").split(
+        "## End-to-End Example", 1
+    )[1]
+    snippet = section.split("\n```python\n", 1)[1]
     source = snippet.split("\n```", 1)[0]
     namespace = {}
     exec(compile(source, str(readme), "exec"), namespace)

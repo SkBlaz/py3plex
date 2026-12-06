@@ -9,7 +9,7 @@ reproducible research and automated pipelines.
 import json
 import random
 from pathlib import Path
-from typing import Any, Dict, List, Union
+from typing import Any, Dict, List, Optional, Union
 
 import matplotlib
 
@@ -172,15 +172,40 @@ class WorkflowConfig:
 class WorkflowRunner:
     """Execute network analysis workflows from configuration."""
 
-    def __init__(self, config: WorkflowConfig):
+    def __init__(self, config: WorkflowConfig, *, strict: bool = False):
         """Initialize workflow runner.
 
         Args:
             config: Workflow configuration to execute
+            strict: Stop and raise on the first failed operation.
         """
         self.config = config
         self.datasets: Dict[str, multinet.multi_layer_network] = {}
         self.results: Dict[str, Any] = {}
+        self.strict = strict
+        self.operation_statuses: List[Dict[str, Any]] = []
+        self._run_error: Optional[str] = None
+
+    @property
+    def successful(self) -> bool:
+        """Whether every configured operation completed successfully."""
+        return (
+            len(self.operation_statuses) == len(self.config.operations)
+            and bool(self.operation_statuses)
+            and all(item["status"] == "success" for item in self.operation_statuses)
+            and self._run_error is None
+        )
+
+    def _reset_operation_statuses(self) -> None:
+        self.operation_statuses = [
+            {
+                "index": i,
+                "dataset": operation.get("dataset"),
+                "operation": operation.get("type"),
+                "status": "not_run",
+            }
+            for i, operation in enumerate(self.config.operations)
+        ]
 
     def load_datasets(self) -> None:
         """Load or generate all datasets specified in configuration."""
@@ -299,16 +324,25 @@ class WorkflowRunner:
     def execute_operations(self) -> None:
         """Execute all operations specified in configuration."""
         logger.info(f"Executing {len(self.config.operations)} operation(s)...")
+        self.results.clear()
+        self._reset_operation_statuses()
+        self._run_error = None
 
         for i, operation in enumerate(self.config.operations):
             op_type = operation["type"]
             dataset_name = operation["dataset"]
             params = operation.get("parameters", {})
+            status = self.operation_statuses[i]
 
             logger.info(f"  Operation {i+1}: {op_type} on dataset '{dataset_name}'...")
 
             if dataset_name not in self.datasets:
                 logger.error(f"    Dataset '{dataset_name}' not found, skipping")
+                status.update(
+                    status="skipped", error=f"Dataset {dataset_name!r} not found"
+                )
+                if self.strict:
+                    raise Py3plexFormatError(status["error"])
                 continue
 
             network = self.datasets[dataset_name]
@@ -317,9 +351,15 @@ class WorkflowRunner:
                 result = self._execute_operation(op_type, network, params)
                 result_key = f"{dataset_name}_{op_type}_{i}"
                 self.results[result_key] = result
+                status.update(status="success", result_key=result_key)
                 logger.info(f"    Completed: {result_key}")
             except Exception as e:
+                status.update(
+                    status="failed", error=str(e), error_type=type(e).__name__
+                )
                 logger.error(f"    Failed: {e}")
+                if self.strict:
+                    raise
 
     def _execute_operation(
         self,
@@ -548,38 +588,72 @@ class WorkflowRunner:
 
         logger.info(f"Results saved to {summary_file}")
 
-    def run(self) -> None:
-        """Execute the complete workflow."""
+    def run(self) -> Dict[str, Any]:
+        """Execute a fresh workflow and return operation statuses.
+
+        Python callers can continue after failures (the default) or select
+        strict=True when constructing the runner. Statuses are also written
+        to workflow_status.json in the configured output directory.
+        """
+        self.datasets.clear()
+        self.results.clear()
+        self._reset_operation_statuses()
+        self._run_error = None
         logger.info(f"Starting workflow: {self.config.name}")
 
         if self.config.description:
             logger.info(f"Description: {self.config.description}")
 
-        # Validate configuration
-        errors = self.config.validate()
-        if errors:
-            logger.error("Configuration validation failed:")
-            for error in errors:
-                logger.error(f"  - {error}")
-            raise Py3plexFormatError(
-                "Workflow configuration validation failed",
-                suggestions=[
-                    "Check the configuration file for missing required fields",
-                    "Ensure all dataset and operation specifications are complete",
-                    f"Found {len(errors)} validation error(s) - see log for details"
-                ],
-                notes=errors[:3]  # Include first 3 errors as notes
-            )
-
-        # Execute workflow steps
         try:
+            errors = self.config.validate()
+            if errors:
+                raise Py3plexFormatError(
+                    "Workflow configuration validation failed",
+                    suggestions=errors,
+                    notes=errors[:3],
+                )
             self.load_datasets()
             self.execute_operations()
             self.save_results()
-            logger.info("Workflow completed successfully")
+            logger.info(
+                "Workflow completed successfully"
+                if self.successful
+                else "Workflow completed with failed or skipped operations"
+            )
         except Exception as e:
+            self._run_error = str(e)
             logger.error(f"Workflow failed: {e}")
             raise
+        finally:
+            if self.config.output:
+                try:
+                    output_path = Path(self.config.output.get("directory", "."))
+                    output_path.mkdir(parents=True, exist_ok=True)
+                    status_name = "workflow_status.json"
+                    if self.config.output.get("summary") == status_name:
+                        status_name = "workflow_status.report.json"
+                    with open(
+                        output_path / status_name, "w", encoding="utf-8"
+                    ) as stream:
+                        json.dump(
+                            {
+                                "successful": self.successful,
+                                "operations": self.operation_statuses,
+                                "error": self._run_error,
+                            },
+                            stream,
+                            indent=2,
+                        )
+                except OSError as e:
+                    if self._run_error is not None:
+                        logger.error(f"Could not save workflow status: {e}")
+                    else:
+                        self._run_error = f"Could not save workflow status: {e}"
+                        raise Py3plexIOError(self._run_error) from e
+        return {
+            "successful": self.successful,
+            "operations": list(self.operation_statuses),
+        }
 
 
 def run_workflow(config_path: Union[str, Path]) -> None:

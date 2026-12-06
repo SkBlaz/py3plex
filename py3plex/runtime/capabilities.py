@@ -84,6 +84,8 @@ def _core_section() -> Dict[str, Any]:
         "dsl_version": _DSL_VERSION,
         "platform": platform.system().lower() + "-" + platform.machine(),
         "python_version": "{}.{}.{}".format(*sys.version_info[:3]),
+        "python_executable": sys.executable,
+        "package_path": getattr(py3plex, "__file__", None),
         "version": getattr(py3plex, "__version__", "unknown"),
     }
 

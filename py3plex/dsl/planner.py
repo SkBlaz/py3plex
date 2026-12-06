@@ -318,7 +318,9 @@ class QueryPlanner:
         self,
         ast: Union['Query', 'SelectStmt'],
         network: Any,
-        params: Optional[Dict[str, Any]] = None
+        params: Optional[Dict[str, Any]] = None,
+        *,
+        counts: Optional[Tuple[Any, ...]] = None,
     ) -> PlannedQuery:
         """Create an execution plan for a query.
         
@@ -326,6 +328,7 @@ class QueryPlanner:
             ast: Query or SelectStmt AST
             network: Multilayer network
             params: Bound parameter values
+            counts: Optional (nodes, edges[, layer IDs]) execution snapshot.
             
         Returns:
             PlannedQuery with optimized stage order
@@ -363,7 +366,7 @@ class QueryPlanner:
         
         # Create cache plan
         cache_plan = self._create_cache_plan(
-            planned_stages, network, ast_hash, params
+            planned_stages, network, ast_hash, params, counts=counts
         )
         
         # Calculate plan hash
@@ -730,7 +733,9 @@ class QueryPlanner:
         stages: List[Stage],
         network: Any,
         ast_hash: str,
-        params: Optional[Dict[str, Any]]
+        params: Optional[Dict[str, Any]],
+        *,
+        counts: Optional[Tuple[Any, ...]] = None,
     ) -> CachePlan:
         """Create cache plan for stages.
         
@@ -749,7 +754,7 @@ class QueryPlanner:
         from .provenance import network_fingerprint
         
         # Get network fingerprint
-        net_fp = network_fingerprint(network)
+        net_fp = network_fingerprint(network, counts=counts)
         fp_str = f"{net_fp['node_count']}_{net_fp['edge_count']}_{net_fp['layer_count']}"
         
         # Build cache plan
@@ -814,7 +819,9 @@ def plan_query(
     ast: Union['Query', 'SelectStmt'],
     network: Any,
     params: Optional[Dict[str, Any]] = None,
-    config: Optional[Dict[str, Any]] = None
+    config: Optional[Dict[str, Any]] = None,
+    *,
+    counts: Optional[Tuple[Any, ...]] = None,
 ) -> PlannedQuery:
     """Plan a query for execution.
     
@@ -825,6 +832,7 @@ def plan_query(
         network: Multilayer network
         params: Bound parameter values
         config: Optional planner configuration
+        counts: Optional (nodes, edges[, layer IDs]) execution snapshot.
         
     Returns:
         PlannedQuery with optimized execution plan
@@ -836,4 +844,4 @@ def plan_query(
         >>> print(plan.plan_meta["rewrite_summary"])
     """
     planner = QueryPlanner(config)
-    return planner.plan(ast, network, params)
+    return planner.plan(ast, network, params, counts=counts)

@@ -27,6 +27,13 @@ import numpy as np
 from py3plex.utils import get_rng
 
 
+def _edge_weight(G: nx.Graph, source: Any, target: Any) -> float:
+    edge_data = G.get_edge_data(source, target)
+    if G.is_multigraph():
+        return sum(attrs.get("weight", 1.0) for attrs in edge_data.values())
+    return edge_data.get("weight", 1.0)
+
+
 def basic_random_walk(
     G: nx.Graph,
     start_node: Union[int, str],
@@ -39,6 +46,7 @@ def basic_random_walk(
 
     The next step is sampled proportionally to the normalized edge weights
     of the current node. For unweighted graphs, transitions are uniform.
+    Parallel edge weights are summed for each neighboring node.
 
     Args:
         G: NetworkX graph (directed or undirected, weighted or unweighted)
@@ -84,22 +92,9 @@ def basic_random_walk(
             break
 
         # Get edge weights if weighted
-        if weighted and G.is_multigraph():
-            # For multigraphs, sum weights across all edges between node pairs
-            weight_list = []
-            for neighbor in neighbors:
-                edge_data = G.get_edge_data(current, neighbor)
-                if isinstance(edge_data, dict):
-                    # Single edge
-                    weight_list.append(edge_data.get("weight", 1.0))
-                else:
-                    # Multiple edges (multigraph)
-                    total_weight = sum(d.get("weight", 1.0) for d in edge_data.values())
-                    weight_list.append(total_weight)
-            weights = np.array(weight_list)
-        elif weighted:
+        if weighted:
             weights = np.array(
-                [G[current][neighbor].get("weight", 1.0) for neighbor in neighbors]
+                [_edge_weight(G, current, neighbor) for neighbor in neighbors]
             )
         else:
             weights = np.ones(len(neighbors))
@@ -132,6 +127,7 @@ def node2vec_walk(
     - If x == t (return to previous): weight / p
     - If x is neighbor of t (stay close): weight / 1
     - If x is not neighbor of t (explore): weight / q
+    Parallel edge weights are summed before applying the bias.
 
     Args:
         G: NetworkX graph (directed or undirected, weighted or unweighted)
@@ -186,7 +182,7 @@ def node2vec_walk(
 
     if weighted:
         weights = np.array(
-            [G[start_node][neighbor].get("weight", 1.0) for neighbor in neighbors]
+            [_edge_weight(G, start_node, neighbor) for neighbor in neighbors]
         )
     else:
         weights = np.ones(len(neighbors))
@@ -212,7 +208,7 @@ def node2vec_walk(
         biased_weight_list = []
         for neighbor in neighbors:
             if weighted:
-                edge_weight = G[current][neighbor].get("weight", 1.0)
+                edge_weight = _edge_weight(G, current, neighbor)
             else:
                 edge_weight = 1.0
 

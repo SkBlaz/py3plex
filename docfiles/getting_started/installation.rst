@@ -8,18 +8,9 @@ This guide covers all aspects of installing py3plex and setting up your environm
 Which Docs Should I Use?
 -------------------------
 
-**Most users should use these docs (py3plex 2.x)**, which you're reading now at https://skblaz.github.io/py3plex/. They cover:
-
-* The current stable version with modern features (DSL v2, pipelines, workflows)
-* All new APIs, including the SQL-like query DSL and dplyr-style operations
-* Actively maintained and updated with examples
-
-**Use the legacy docs (py3plex 0.8x) only if:**
-
-* You're maintaining old code that depends on py3plex 0.8x specifically
-* You need features that were removed in the 1.x rewrite (very rare)
-
-The legacy docs are available at https://py3plex.readthedocs.io but are **no longer maintained or updated** and may have broken examples. We strongly recommend using py3plex 2.x for new projects.
+These docs cover py3plex 2.x, including DSL v2 and workflow APIs.
+For code pinned to an older release, consult the documentation bundled with
+that release rather than assuming current examples are compatible.
 
 Installation Modes
 ------------------

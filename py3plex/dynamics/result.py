@@ -41,7 +41,7 @@ class SimulationResult:
         self.measures = measures
         self.data = data
         self.meta = meta or {}
-        
+
     @property
     def mean_peak_time(self):
         """Mean peak time across replicates, with UQ bounds if enabled.
@@ -50,7 +50,7 @@ class SimulationResult:
             float or dict: Scalar if no UQ, dict with 'mean', 'ci_low', 'ci_high' if UQ enabled
         """
         return self._compute_summary_stat('peak_time')
-    
+
     @property
     def mean_final_infected(self):
         """Mean final infected fraction, with UQ bounds if enabled.
@@ -59,7 +59,7 @@ class SimulationResult:
             float or dict: Scalar if no UQ, dict with 'mean', 'ci_low', 'ci_high' if UQ enabled
         """
         return self._compute_summary_stat('final_infected')
-    
+
     @property
     def trajectories(self):
         """Get trajectories as a DataFrame with (step, replicate, state_counts).
@@ -68,21 +68,24 @@ class SimulationResult:
             pandas.DataFrame: DataFrame with columns ['replicate', 'step', 'infected', 'susceptible', etc.]
         """
         import pandas as pd
-        
+
         # Get primary measure (typically 'prevalence' for epidemic models)
+        columns = ["replicate", "step", "infected", "susceptible"]
+        if not self.measures:
+            return pd.DataFrame(columns=columns)
         primary_measure = 'prevalence' if 'prevalence' in self.measures else self.measures[0]
-        
+
         if primary_measure not in self.data:
-            return pd.DataFrame()
-        
+            return pd.DataFrame(columns=columns)
+
         measure_data = self.data[primary_measure]
-        
+
         if not isinstance(measure_data, np.ndarray) or len(measure_data.shape) != 2:
-            return pd.DataFrame()
-        
+            return pd.DataFrame(columns=columns)
+
         # Shape: (replicates, steps)
         n_replicates, n_steps = measure_data.shape
-        
+
         # Create long-form DataFrame
         records = []
         for rep in range(n_replicates):
@@ -93,10 +96,10 @@ class SimulationResult:
                     'infected': measure_data[rep, step],
                     'susceptible': 1.0 - measure_data[rep, step]
                 })
-        
-        return pd.DataFrame(records)
 
-    
+        return pd.DataFrame(records, columns=columns)
+
+
     def _compute_summary_stat(self, stat_name: str):
         """Compute a summary statistic from trajectory data.
         
@@ -108,10 +111,10 @@ class SimulationResult:
         """
         # Check if UQ is enabled
         uq_config = self.meta.get('uq_config')
-        
+
         # Get primary measure (typically 'prevalence' for epidemic models)
         primary_measure = 'prevalence' if 'prevalence' in self.measures else self.measures[0]
-        
+
         # Check if we have UQ data
         uq_key = f"{primary_measure}_uq"
         if uq_config and uq_key in self.data:
@@ -119,7 +122,7 @@ class SimulationResult:
             uq_data = self.data[uq_key]
             if 'raw' in uq_data:
                 raw_data = uq_data['raw']  # Shape: (replicates, steps)
-                
+
                 if stat_name == 'peak_time':
                     # Find peak time for each replicate
                     peak_times = np.argmax(raw_data, axis=1)
@@ -129,23 +132,23 @@ class SimulationResult:
                     values = raw_data[:, -1]
                 else:
                     return None
-                
+
                 # Compute UQ stats
                 ci_level = uq_config.get('ci_level', 0.95)
                 alpha = 1 - ci_level
                 lower_percentile = (alpha / 2) * 100
                 upper_percentile = (1 - alpha / 2) * 100
-                
+
                 return {
                     'mean': float(np.mean(values)),
                     'ci_low': float(np.percentile(values, lower_percentile)),
                     'ci_high': float(np.percentile(values, upper_percentile))
                 }
-        
+
         # No UQ or UQ data not found - compute from raw measure data
         if primary_measure in self.data:
             measure_data = self.data[primary_measure]
-            
+
             if isinstance(measure_data, np.ndarray):
                 if len(measure_data.shape) == 2:  # (replicates, steps)
                     if stat_name == 'peak_time':
@@ -155,7 +158,7 @@ class SimulationResult:
                     elif stat_name == 'final_infected':
                         # Mean final value
                         return float(np.mean(measure_data[:, -1]))
-        
+
         return None
 
 

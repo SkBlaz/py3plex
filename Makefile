@@ -3,7 +3,7 @@
 # Production-Grade Makefile for Development, Testing, and Publishing
 # ─────────────────────────────────────────────────────────────────────────────
 
-.PHONY: help setup dev-install format lint test coverage benchmark docs clean build publish api-check ci test-all fuzz-property fuzz-quick fuzz fuzz-long fuzz-docker formal
+.PHONY: help setup dev-install format lint test coverage benchmark docs docs-orphans docs-strict docs-linkcheck docs-check clean build publish api-check ci test-all fuzz-property fuzz-quick fuzz fuzz-long fuzz-docker formal
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Variables
@@ -26,6 +26,7 @@ BLACK := $(shell if [ -f $(VENV_BIN)/black ]; then echo $(VENV_BIN)/black; else 
 ISORT := $(shell if [ -f $(VENV_BIN)/isort ]; then echo $(VENV_BIN)/isort; else echo isort; fi)
 MYPY := $(shell if [ -f $(VENV_BIN)/mypy ]; then echo $(VENV_BIN)/mypy; else echo mypy; fi)
 PYTEST := $(shell if [ -f $(VENV_BIN)/pytest ]; then echo $(VENV_BIN)/pytest; else echo pytest; fi)
+SPHINX := $(shell if [ -f $(VENV_BIN)/sphinx-build ]; then echo $(VENV_BIN)/sphinx-build; else echo sphinx-build; fi)
 
 # Colors for terminal output (ANSI escape codes)
 COLOR_RESET := \033[0m
@@ -215,7 +216,19 @@ docs-pdf: ## Generate PDF documentation using Sphinx
 	@cp docfiles/_build/latex/py3plex.pdf docs/py3plex_documentation.pdf
 	@printf "$(COLOR_BOLD)$(COLOR_GREEN) PDF generated: docs/py3plex_documentation.pdf$(COLOR_RESET)\n"
 
-docs-check: ## Check API documentation consistency
+docs-orphans: ## Check for orphaned RST files and broken :doc: links
+	@printf "$(COLOR_BOLD)$(COLOR_BLUE)▶ Checking for orphaned RST files and broken :doc: links...$(COLOR_RESET)\n"
+	@python docfiles/check_doc_orphans.py
+
+docs-strict: ## Build Sphinx documentation treating warnings as errors
+	@printf "$(COLOR_BOLD)$(COLOR_BLUE)▶ Building Sphinx documentation (strict)...$(COLOR_RESET)\n"
+	@$(SPHINX) -W --keep-going -b html docfiles docfiles/_build/html
+	@printf "$(COLOR_BOLD)$(COLOR_GREEN) Strict documentation build succeeded!$(COLOR_RESET)\n"
+
+docs-linkcheck: ## Check external documentation links
+	@$(SPHINX) -b linkcheck docfiles docfiles/_build/linkcheck
+
+docs-check: docs-orphans ## Check API documentation consistency and RST structure
 	@printf "$(COLOR_BOLD)$(COLOR_BLUE)▶ Checking API documentation consistency...$(COLOR_RESET)\n"
 	@python docfiles/check_api_consistency.py --verbose
 	@printf "$(COLOR_BOLD)$(COLOR_GREEN) API consistency check complete!$(COLOR_RESET)\n"

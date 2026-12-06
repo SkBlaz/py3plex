@@ -833,6 +833,10 @@ QueryResult Object
 
 The builder API returns a ``QueryResult`` object with rich export capabilities:
 
+``result.show()`` prints an item-and-attributes table without pandas. Node items
+are ``(id, layer)`` replicas. It displays all result items; use ``head()`` or
+``limit()`` on the builder before execution to restrict the rows.
+
 **Properties**::
 
     result.target    # 'nodes' or 'edges'
@@ -843,6 +847,9 @@ The builder API returns a ``QueryResult`` object with rich export capabilities:
     result.attributes  # Computed measure values
 
 **Export methods**::
+
+    # Display items and attributes as a text table
+    result.show()
 
     # Export to pandas DataFrame
     df = result.to_pandas()
@@ -1837,7 +1844,7 @@ The py3plex DSL extends beyond network queries to support declarative dynamics
 simulation on multilayer networks. This section demonstrates how to use the
 dynamics DSL for epidemic modeling and other dynamical processes.
 
-For detailed documentation and formalism, see `advanced queries documentation <../how-to/query_zoo.html>`_.
+For more query examples, see :doc:`../how-to/query_zoo`.
 
 Quickstart
 ~~~~~~~~~~~
@@ -1992,7 +1999,7 @@ Further Reading
 
 For mathematical formalism and detailed documentation:
 
-- `advanced queries documentation <../how-to/query_zoo.html>`_ - Complete dynamics DSL guide with formalism
+- :doc:`../how-to/simulate_dynamics` - Dynamics simulation guide
 - ``examples/network_analysis/example_dsl_dynamics.py`` - Comprehensive dynamics examples
 - ``examples/advanced/example_dynamics_core.py`` - Core dynamics classes (OOP-style)
 - :doc:`../sir_epidemic_simulator` - SIR multiplex simulator documentation

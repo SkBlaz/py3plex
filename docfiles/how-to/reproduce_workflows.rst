@@ -5,7 +5,7 @@ How to Reproduce Common Analysis Workflows
 
 **Prerequisites:** Basic understanding of py3plex (see :doc:`../getting_started/tutorial_10min`).
 
-**About examples:** Code and outputs below use the bundled synthetic datasets unless noted. Replace file paths with your own data; metrics will differ accordingly.
+Examples below use bundled synthetic datasets unless noted.
 
 Complete Workflows
 ------------------
@@ -54,54 +54,6 @@ Visualization
 * **Interactive visualizations** → :doc:`visualize_networks`
 * **Layer comparison plots** → :doc:`../user_guide/recipes_and_workflows` (Recipe 9)
 
-Domain-Specific Workflows
---------------------------
-
-Social Networks
-~~~~~~~~~~~~~~~
-
-**Multi-platform social analysis:**
-
-.. code-block:: python
-
-    # See: user_guide/case_studies.rst - Social Network Case Study
-    # 1. Load data from multiple platforms
-    # 2. Detect cross-platform communities
-    # 3. Identify influential users
-    # 4. Analyze information diffusion
-
-See :doc:`../user_guide/case_studies` for complete implementation.
-
-Biological Networks
-~~~~~~~~~~~~~~~~~~~
-
-**Multi-omics integration:**
-
-.. code-block:: python
-
-    # See: user_guide/case_studies.rst - Biological Network Case Study
-    # 1. Integrate protein-protein + gene regulation + metabolic pathways
-    # 2. Find key regulators using multilayer centrality
-    # 3. Detect functional modules
-    # 4. Prioritize disease genes
-
-See :doc:`../user_guide/case_studies` for complete implementation.
-
-Transportation Networks
-~~~~~~~~~~~~~~~~~~~~~~~
-
-**Multimodal route analysis:**
-
-.. code-block:: python
-
-    # See: examples/index.rst - Transportation Example
-    # 1. Model different transportation modes as layers
-    # 2. Add transfer connections between layers
-    # 3. Compute optimal multimodal routes
-    # 4. Identify critical transfer points
-
-See :doc:`../examples/index` for runnable code.
-
 Config-Driven Workflows
 -----------------------
 
@@ -134,9 +86,42 @@ Save the YAML as ``workflow_config.yaml`` and install the
     runner.run()
     print(runner.results["sample_stats_0"])
 
-See :doc:`../user_guide/recipes_and_workflows` for complete config-driven workflow examples.
+Configuration fields
+~~~~~~~~~~~~~~~~~~~~
 
-A workflow can load datasets from files or generate them with a seed. Operations name the dataset they use.
+YAML and JSON use the same schema:
+
+* ``name`` and ``description`` label the workflow.
+* ``datasets`` lists named inputs. Use ``type: file`` with a ``path``, or
+  ``type: generate`` with ``generator: random``. The random generator accepts
+  ``nodes``, ``layers``, ``probability``, and ``seed`` in ``parameters``.
+* ``operations`` lists steps in execution order. Each has a ``type``, a
+  ``dataset`` name, and optional ``parameters``. Supported types are ``stats``,
+  ``community``, ``centrality``, ``visualize``, ``aggregate``, and ``convert``.
+* ``output`` optionally specifies ``directory`` and ``summary`` for saved
+  results. Without it, results remain in ``runner.results``.
+
+Use distinct dataset names and check every operation's dataset reference.
+Result keys are ``<dataset>_<operation>_<index>``, with a zero-based index
+across the operations list. Python callers continue after individual operation
+failures by default, preserving the existing behavior. Construct
+``WorkflowRunner(config, strict=True)`` to stop and raise on the first failure.
+This is fail-fast, not transactional rollback. Each ``run()`` clears prior
+in-memory results and returns a dictionary with ``successful`` and
+``operations``; ``runner.successful`` is also available.
+
+The CLI is strict by default.
+``py3plex run-config workflow.yaml --continue-on-error`` continues after operation
+failures but still returns a nonzero exit code. When output is configured,
+``workflow_status.json`` records overall success, per-operation status
+(``success``, ``failed``, ``skipped``, ``not_run``), and errors, separately from the
+unchanged results summary. If the summary is configured with that filename,
+status is written to ``workflow_status.report.json`` instead.
+
+Run ``WorkflowConfig.validate()`` to inspect configuration errors without
+executing the workflow. See :doc:`../reference/api_index` for operation
+parameters and :doc:`../user_guide/recipes_and_workflows` for more examples.
+``run()`` raises ``Py3plexFormatError`` on validation failure.
 
 DSL-Driven Analysis Workflows
 ------------------------------

@@ -353,6 +353,53 @@ result.export_bundle("analysis.bundle.json.gz", compress=True)
 
 ## Quick Start: Golden Paths
 
+### Researcher UX contracts
+
+Use `py3plex capabilities --json` to identify the imported package through
+`core.package_path`, `core.version`, and `core.python_executable`. The onboarding
+notebook and guide checkers also print these details; they intentionally test
+whichever package the environment imports, including installed wheels.
+
+`net.basic_stats(display=False)` returns a dictionary without logging:
+`node_replica_count`, `physical_node_count`, `edge_count`, `layer_count`,
+`nodes_per_layer`, and `directed`. With `display=True` (the default), it also logs.
+`net.summary()` and `result.summary_dict()` remain available.
+
+Grouped node and edge aggregates export grouping-key columns in `to_pandas()`,
+including empty tables. Node aggregates use `layer`; edge aggregates use
+`src_layer`/`dst_layer`. These are the existing grouping keys, which may be
+string-normalized. They are not node IDs. `include_grouping=False` omits those
+columns, and `multiindex=True` uses them as an index.
+
+`Q.dynamics(...).on_layers(L["*"])` selects all actual layers, including numeric
+layer IDs. Layer union, intersection, difference and `LayerSet` are supported;
+unknown explicit names fail rather than silently selecting nothing. Empty
+epidemic `trajectories` retain the `replicate`, `step`, `infected`, `susceptible`
+schema, so pandas grouping is valid even when no rows exist.
+
+For quiet diagonal visualization, use
+`net.visualize_network(verbose=False, show=False)` and save the Matplotlib
+figure. This suppresses layout/splitting progress; it does not promise identical
+verbosity behavior for every visualization backend.
+
+`py3plex.ml.embedding.NetMFEmbedding` uses `dimensions` canonically and accepts
+`dim` as an alias. If both are supplied, they must agree.
+
+Replica and degree warnings are concise by default. Import
+`warning_details` from `py3plex.dsl.warnings` and use `with warning_details():`
+for extended explanations. Existing `suppress_warnings(...)` remains supported.
+Use `.compute("degree", kind="intra")` for within-layer degree; grouping alone
+must not be assumed to change the degree definition.
+
+Workflow Python callers retain continue-on-error behavior by default.
+`WorkflowRunner(config, strict=True)` fails fast; `run()` returns a success/status
+dictionary and `runner.successful` exposes aggregate success. The CLI
+`run-config` fails fast by default; `--continue-on-error` runs later operations
+but still exits nonzero on failure. Configured output includes a separate
+`workflow_status.json`; unexecuted operations are marked `not_run`. Strict mode
+does not roll back prior artifacts. If the summary itself uses that filename,
+status is written to `workflow_status.report.json`.
+
 **Validation status**:
 - Path 1 and Path 2 are exercised in `tests/test_agents_golden_paths.py`
 - Path 3, Path 4, and Path 5 are advanced workflows and may require optional modules or setup in the current environment
@@ -562,6 +609,7 @@ item order, including uncertainty dictionaries. Missing entries in short lists
 remain missing (`None`). Subtraction does not modify either input result.
 
 **Export Methods**:
+- `show()` -> `None` (prints an item-and-attributes table without pandas; limit rows in the builder)
 - `to_pandas(expand_uncertainty=False, expand_explanations=False)` -> `pd.DataFrame`
 - `to_networkx()` -> `nx.Graph` or `nx.MultiGraph`
   Supplying the source network preserves its graph type, including `nx.DiGraph`
@@ -7757,6 +7805,24 @@ entry point is `canonicalize_ast_scoped(query_ast, scope)`, which returns a
 
 ## Performance Guidelines
 
+For the exact-parity performance paths, run
+`python benchmarks/paired_performance.py --repeats 3`. The runner compares an
+archived clean Git baseline against the current worktree and writes raw paired
+timings and semantic/CSR digests to `feedback/performance-results.json`.
+Reports include observed timing thresholds and the local-versus-rescored
+Louvain gain diagnostic; these are machine-local measurements, not guarantees.
+Automatic GraphProgram caching bypasses cheap degree variants; explicit
+`cache_policy="enabled"` still hashes full graph content to observe direct edits.
+NetworkX full-result export and multiedge insertion specialize only standard
+storage, retaining custom graph/factory hooks through fallback paths.
+Louvain's existing local arithmetic is retained: it is not bit-equivalent to
+subtracting two complete modularity scores. The Louvain routine and replica-order
+helper remain source-identical to the required clean HEAD baseline; this change
+does not introduce local scoring or change its defaults. The rounding regression
+in `tests/test_performance_parity.py` demonstrates that historical full-rescoring
+moves can choose a different partition even using the same objective. Reports
+and feedback specifications are generated local artifacts, excluded from Git.
+
 ### Network Size Recommendations
 
 | Network Size | Recommended Actions |
@@ -10881,6 +10947,8 @@ Recommended areas for future test coverage:
 **Repo State Note**: As of February 2026, py3plex has 210+ new deterministic tests (203 baseline + 7 for UQ propagation) enforcing 10+ major architectural guarantees across DSL, provenance, determinism, round-trips, parity, exceptions, grouping, null models, API equivalence, edge cases, and UQ propagation. All tests are automated, CI-friendly, and passing. Test coverage has improved from 8% to 14.7% through focused testing of core modules, utilities, and validation infrastructure.
 
 **Embedding Primitive Update** (March 2026): Added first-class embedding API under `py3plex/ml/embedding/` (BaseEmbedding, Node2Vec, DeepWalk, NetMF, LINE, MetaPath2Vec, multiplex variants, trainer/utilities, similarity/evaluation helpers), unified `multi_layer_network.embed(...)` entry point, graph_ops `.embed(...)`, DSL embedding method compatibility, and pipeline `NodeEmbedding` step.
+
+**Static link prediction:** Use `py3plex.ml.embedding.evaluate_link_prediction_model(network, model_factory, ...)` to split links before fitting a fresh embedding. `split_link_prediction` removes all held-out parallel channels, preserves replica IDs and directed arcs, and samples unique negatives against the original graph. Identity coupling remains context. Directed evaluation uses ordered concatenation and rejects direction-discarding built-in backends. The legacy precomputed-embedding probe cannot guarantee a graph holdout. Embedding seeds are separate from the split seed; target-derived attributes and external model state remain the caller's responsibility.
 
 **v1.2 Update** (March 2026): Repository expanded with 8 new infrastructure packages (`algebra`, `embeddings`, `experiments`, `meta`, `optimizer`, `out_of_core`, `runtime`, `centrality`) and major DSL subsystem additions (`dsl/lint/`, `dsl/program/`, `dsl/executors/`). Test suite grown to 8,942 tests across 539 test files. Property-based test suite stable at 113 files; added `test_io_metamorphic_roundtrip.py`, `test_meta_properties.py`, `test_versatility_metamorphic.py` to property suite. Embeddings now include MetaPath2Vec (`py3plex/embeddings/metapath2vec.py`) with dedicated coverage in `tests/test_metapath2vec.py`, and examples include `examples/advanced/example_metapath2vec.py`. Total of 267 example scripts, 459 Python modules in py3plex, ~171K LOC.
 

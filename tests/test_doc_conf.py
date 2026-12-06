@@ -1,5 +1,4 @@
 import importlib.util
-import os
 import re
 import sys
 from pathlib import Path
@@ -41,13 +40,13 @@ def load_doc_conf(monkeypatch):
     return _load
 
 
-def test_conf_resolves_path_relative_to_cwd(load_doc_conf, tmp_path):
+def test_conf_resolves_path_relative_to_source(load_doc_conf, tmp_path):
     elsewhere = tmp_path / "docs"
     elsewhere.mkdir()
 
     conf = load_doc_conf(path_entries=[], cwd=elsewhere)
 
-    expected = os.path.abspath(elsewhere / "../py3plex")
+    expected = str(DOC_DIR.parent)
     assert sys.path[0] == expected
     assert conf.project == "py3plex"
 
@@ -56,7 +55,7 @@ def test_conf_inserts_py3plex_path_first(load_doc_conf):
     original_entries = ["/tmp/one", "/tmp/two"]
     conf = load_doc_conf(path_entries=original_entries, cwd=DOC_DIR)
 
-    expected = os.path.abspath(DOC_DIR / "../py3plex")
+    expected = str(DOC_DIR.parent)
     assert sys.path[0] == expected
     assert sys.path[1:] == original_entries
     assert conf.master_doc == "index"
@@ -75,7 +74,7 @@ def test_conf_exposes_metadata_and_html_options(load_doc_conf):
     assert "sphinx.ext.napoleon" in conf.extensions
     assert "sphinx.ext.mathjax" in conf.extensions
     assert conf.templates_path == ["_templates"]
-    assert conf.source_suffix == ".rst"
+    assert conf.source_suffix == {".rst": "restructuredtext", ".md": "markdown"}
     assert conf.exclude_patterns == ["_build", "Thumbs.db", ".DS_Store"]
 
     assert conf.html_theme == "sphinx_rtd_theme"

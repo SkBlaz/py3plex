@@ -6058,7 +6058,9 @@ class DynamicsBuilder:
             params=params,
         )
 
-    def on_layers(self, layer_expr: LayerExprBuilder) -> "DynamicsBuilder":
+    def on_layers(
+        self, layer_expr: Union[LayerExprBuilder, "LayerSet"]
+    ) -> "DynamicsBuilder":
         """Filter by layers using layer algebra.
 
         Args:
@@ -6067,7 +6069,16 @@ class DynamicsBuilder:
         Returns:
             Self for chaining
         """
-        self._stmt.layer_expr = layer_expr._to_ast()
+        from .layers import LayerSet
+
+        if isinstance(layer_expr, LayerSet):
+            self._stmt.layer_expr = copy.deepcopy(layer_expr)
+        elif isinstance(layer_expr, LayerExprBuilder):
+            self._stmt.layer_expr = layer_expr._to_ast()
+        else:
+            raise DslSyntaxError(
+                "on_layers() requires a layer expression from L or LayerSet."
+            )
         return self
 
     def seed(
@@ -6166,7 +6177,7 @@ class DynamicsBuilder:
         """
         self._stmt.steps = steps
         self._stmt.replicates = replicates
-        
+
         # Store n_jobs for use by executor
         if not hasattr(self._stmt, 'n_jobs'):
             self._stmt.n_jobs = n_jobs
@@ -6220,7 +6231,7 @@ class DynamicsBuilder:
         """
         if fraction is not None and nodes is not None:
             raise ValueError("Provide either 'fraction' or 'nodes', not both")
-        
+
         if fraction is not None:
             self._stmt.seed_fraction = fraction
         elif nodes is not None:
@@ -6232,7 +6243,7 @@ class DynamicsBuilder:
                 self._stmt.seed_nodes = nodes
         else:
             raise ValueError("Must provide either 'fraction' or 'nodes'")
-        
+
         return self
 
     def starting_nodes(self, nodes: List[Tuple[Any, str]]) -> "DynamicsBuilder":
@@ -6311,12 +6322,12 @@ class DynamicsBuilder:
         # Store UQ configuration in statement for executor
         if not hasattr(self._stmt, 'uq_config'):
             self._stmt.uq_config = {}
-        
+
         self._stmt.uq_config = {
             'ci_level': ci_level,
             'method': method,
         }
-        
+
         return self
 
     def execute(self, network: Any) -> Any:
@@ -7420,7 +7431,6 @@ class ClaimLearnerBuilder:
         elif isinstance(layer_ast, LayerTerm):
             names.append(layer_ast.name)
         return names
-
 
 
 # =============================================================================

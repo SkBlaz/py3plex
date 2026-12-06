@@ -849,7 +849,7 @@ See :doc:`dsl` for the complete query DSL documentation, which shares these desi
 **See also:**
 
 - :doc:`dsl` — Complete network query DSL documentation with builder API details
-- `DSL documentation <dsl.html>`_ — Advanced dynamics DSL with mathematical formalism
+- :doc:`dsl` - Dynamics query syntax
 
 ----
 

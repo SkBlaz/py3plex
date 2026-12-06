@@ -6,16 +6,21 @@ on:
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:  # Allow manual triggering
+  schedule:
+    - cron: '0 6 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: documentation-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-docs:
     name: Build Documentation
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: write
-      pages: write
-      id-token: write
     
     steps:
     - name: Checkout code
@@ -36,12 +41,7 @@ jobs:
       run: |
         uv venv .venv
         source .venv/bin/activate
-        # Install Sphinx and extensions
-        uv pip install sphinx sphinx-rtd-theme myst-parser m2r2
-        # Install package dependencies for API documentation
-        uv pip install numpy scipy networkx matplotlib rdflib tqdm bitarray
-        # Install py3plex package itself for autodoc to work
-        uv pip install -e .
+        uv pip install -e ".[docs]"
       timeout-minutes: 8
     
     - name: Install LaTeX for PDF generation
@@ -50,13 +50,18 @@ jobs:
         sudo apt-get install -y texlive-latex-base texlive-latex-extra texlive-fonts-recommended texlive-latex-recommended latexmk
       timeout-minutes: 15
     
+    - name: "Check documentation structure (orphans and :doc: links)"
+      run: |
+        source .venv/bin/activate
+        python docfiles/check_doc_orphans.py
+      timeout-minutes: 2
+
     - name: Build Sphinx documentation
       run: |
         source .venv/bin/activate
         cd docfiles
         echo " Building Sphinx documentation..."
-        # Build without treating warnings as errors to avoid breaking on autodoc issues
-        sphinx-build -b html . _build/ --keep-going
+        sphinx-build -W --keep-going -b html . _build/html
       timeout-minutes: 5
     
     - name: Build PDF documentation
@@ -114,26 +119,11 @@ jobs:
         if-no-files-found: error
         retention-days: 90
     
-    - name: Copy PDFs to docs directory
-      if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    - name: Assemble published documentation
       run: |
-        echo " Copying PDFs to docs directory..."
-        mkdir -p docs
-        # Verify documentation PDF exists before copying
-        if [ ! -f "docfiles/_build/latex/py3plex.pdf" ]; then
-          echo " Error: Documentation PDF not found at docfiles/_build/latex/py3plex.pdf"
-          exit 1
-        fi
-        cp docfiles/_build/latex/py3plex.pdf docs/py3plex_documentation.pdf
-        ls -lh docs/py3plex_documentation.pdf
-        # Verify book PDF exists before copying
-        if [ ! -f "book/_build/latex/py3plex_book.pdf" ]; then
-          echo " Error: Book PDF not found at book/_build/latex/py3plex_book.pdf"
-          exit 1
-        fi
-        cp book/_build/latex/py3plex_book.pdf docs/py3plex_book.pdf
-        ls -lh docs/py3plex_book.pdf
-        echo " PDFs copied successfully"
+        cp docfiles/_build/latex/py3plex.pdf docfiles/_build/html/py3plex_documentation.pdf
+        cp book/_build/latex/py3plex_book.pdf docfiles/_build/html/py3plex_book.pdf
+        touch docfiles/_build/html/.nojekyll
       timeout-minutes: 1
     
     - name: Upload documentation artifacts
@@ -141,7 +131,7 @@ jobs:
       if: always()
       with:
         name: documentation-html
-        path: docfiles/_build/
+        path: docfiles/_build/html/
         retention-days: 30
       timeout-minutes: 2
     
@@ -156,33 +146,42 @@ jobs:
         retention-days: 30
       timeout-minutes: 2
     
-    - name: Deploy HTML to docs folder for GitHub Pages
-      if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-      run: |
-        echo " Deploying HTML documentation to docs/ folder..."
-        # Remove old HTML files but keep PDF
-        find docs -type f -name "*.html" -delete
-        find docs -type d \( -name "_static" -o -name "_images" -o -name "_sources" \) -exec rm -rf {} + 2>/dev/null || true
-        # Copy built HTML files to docs/ (excluding build artifacts and README)
-        rsync -av --exclude='.buildinfo' --exclude='.doctrees' --exclude='README.md' docfiles/_build/ docs/
-        # Create .nojekyll to prevent Jekyll processing
-        touch docs/.nojekyll
-        echo " HTML files copied to docs/"
-        ls -la docs/ | head -20
-      timeout-minutes: 1
-    
-    - name: Commit and push documentation
-      if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
-      run: |
-        git config --local user.email "github-actions[bot]@users.noreply.github.com"
-        git config --local user.name "github-actions[bot]"
-        git add docs/
-        # Commit only if there are changes
-        if ! git diff --staged --quiet; then
-          git commit -m "Update documentation (HTML + PDF) [skip ci]"
-          git push
-          echo " Documentation committed and pushed"
-        else
-          echo "INFO: No changes to documentation, skipping commit"
-        fi
+    - name: Upload GitHub Pages artifact
+      if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+      uses: actions/upload-pages-artifact@v3
+      with:
+        path: docfiles/_build/html/
       timeout-minutes: 2
+
+  deploy:
+    needs: build-docs
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  linkcheck:
+    name: Check external documentation links
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: ${{ github.event_name != 'schedule' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v4
+        with:
+          python-version: "3.10"
+      - run: python -m pip install -e ".[docs]"
+      - run: make docs-linkcheck
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: documentation-linkcheck
+          path: docfiles/_build/linkcheck/

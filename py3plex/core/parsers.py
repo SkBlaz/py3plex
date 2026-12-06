@@ -325,8 +325,8 @@ def _parse_csv_edgelist(
             delimiter = csv.Sniffer().sniff(sample, delimiters=",;\t").delimiter
         except csv.Error:
             delimiter = ","
-        reader = csv.DictReader(stream, delimiter=delimiter)
-        fields = reader.fieldnames or []
+        reader = csv.reader(stream, delimiter=delimiter)
+        fields = next(reader, [])
         if len(fields) != len(set(fields)):
             raise ValueError(f"{input_name}: duplicate CSV column names")
         def column(names: Tuple[str, ...]) -> Optional[str]:
@@ -340,23 +340,50 @@ def _parse_csv_edgelist(
         if (source_layer is None) != (target_layer is None):
             raise ValueError(f"{input_name}: provide both endpoint layer columns, or one shared layer column")
         endpoint_columns = {source, target, source_layer, target_layer}
+        source_index, target_index = fields.index(source), fields.index(target)
+        first_layer = fields.index(source_layer) if source_layer else None
+        second_layer = fields.index(target_layer) if target_layer else None
+        required = [source_index, target_index]
+        if source_layer:
+            required.extend((first_layer, second_layer))
+        extra = [(index, name) for index, name in enumerate(fields)
+                 if name not in endpoint_columns]
+        nodes, edges = {}, []
+
+        def flush():
+            graph.add_nodes_from(nodes.items())
+            if multigraph:
+                from .nx_compat import _add_multiedges
+                _add_multiedges(graph, edges)
+            else:
+                graph.add_edges_from(edges)
+            nodes.clear()
+            edges.clear()
+
         for row in reader:
+            if not row:
+                continue
             line = reader.line_num
-            if None in row or any(value is None for value in row.values()):
+            if len(row) != len(fields):
                 raise ValueError(f"{input_name}:{line}: CSV row does not match the header")
-            required = [source, target] + ([source_layer, target_layer] if source_layer else [])
-            if any(not row[key].strip() for key in required):
+            if any(not row[index].strip() for index in required):
                 raise ValueError(f"{input_name}:{line}: node and layer IDs must not be empty")
-            first = (row[source].strip(), row[source_layer].strip() if source_layer else "null")
-            second = (row[target].strip(), row[target_layer].strip() if target_layer else "null")
-            attrs = {key: value for key, value in row.items() if key not in endpoint_columns}
+            first = (row[source_index].strip(), row[first_layer].strip() if source_layer else "null")
+            second = (row[target_index].strip(), row[second_layer].strip() if target_layer else "null")
+            attrs = {name: row[index] for index, name in extra}
             try:
                 attrs["weight"] = float(attrs.get("weight") or 1.0)
             except ValueError as exc:
                 raise ValueError(f"{input_name}:{line}: weight must be numeric") from exc
-            graph.add_node(first, type=first[1])
-            graph.add_node(second, type=second[1])
-            graph.add_edge(first, second, **attrs)
+            nodes[first] = {"type": first[1]}
+            nodes[second] = {"type": second[1]}
+            if multigraph:
+                edges.append((first, second, attrs.pop("key", None), attrs))
+            else:
+                edges.append((first, second, attrs))
+            if len(edges) == 1024:
+                flush()
+        flush()
     return graph, None
 
 

@@ -783,6 +783,11 @@ Exit codes:
         action="store_true",
         help="Only validate configuration without running workflow",
     )
+    run_config_parser.add_argument(
+        "--continue-on-error",
+        action="store_true",
+        help="Run remaining operations after a failure; still exit nonzero if any fail",
+    )
 
     # TUTORIAL command
     tutorial_parser = subparsers.add_parser(
@@ -3072,8 +3077,14 @@ def cmd_quickstart(args: argparse.Namespace) -> int:
     try:
         # Step 1: Create a demo multilayer network
         print("Step 1: Creating demo multilayer network...")
-        print("  - 10 nodes across 2 layers")
+        print("  - 10 physical nodes, 20 node replicas across 2 layers")
         print("  - Random connections with p=0.3")
+        print()
+        print(f"Demo artifacts: {output_dir}")
+        if cleanup:
+            print(
+                "Artifacts are temporary; use --keep-files or --output-dir to retain them."
+            )
         print()
 
         network = multinet.multi_layer_network()
@@ -3441,10 +3452,12 @@ def cmd_run_config(args: argparse.Namespace) -> int:
             return 0
 
         # Execute workflow
-        runner = WorkflowRunner(config)
+        runner = WorkflowRunner(
+            config, strict=not getattr(args, "continue_on_error", False)
+        )
         runner.run()
 
-        return 0
+        return 0 if runner.successful else 1
 
     except FileNotFoundError as e:
         logger.error(f"Config file not found: {e}")

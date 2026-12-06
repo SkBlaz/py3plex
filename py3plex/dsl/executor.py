@@ -500,13 +500,23 @@ def execute_ast(
         else bool(optimize)
     )
     counts = None
+    from py3plex.core.multinet import multi_layer_network
+    if (type(network) is multi_layer_network
+            and network.network_type == "multilayer"
+            and isinstance(network.core_network, nx.Graph)):
+        counts = (
+            network.core_network.number_of_nodes(),
+            network.core_network.number_of_edges(),
+            tuple(network.layers),
+        )
     if optimizer_enabled:
         from py3plex.core.multinet import multi_layer_network
         from py3plex.optimizer.cost_model import NetworkStats
         stats = None
         if type(network) is multi_layer_network and isinstance(network.core_network, nx.Graph):
-            stats = NetworkStats.from_network(network)
-            counts = (stats.node_count, stats.edge_count)
+            stats = NetworkStats.from_network(network, counts=counts)
+            if counts is None:
+                counts = (stats.node_count, stats.edge_count)
         from py3plex.optimizer import optimize_query as _optimize_query
         _physical_plan, optimizer_meta = _optimize_query(
             ast=query.select,
@@ -529,7 +539,7 @@ def execute_ast(
         from .errors import DslError
         
         try:
-            planned_query = plan_query(query, network, params, planner_config)
+            planned_query = plan_query(query, network, params, planner_config, counts=counts)
         except DslError:
             # Re-raise DSL-specific errors (these are actionable user errors)
             raise
@@ -1769,7 +1779,11 @@ def _compute_measure_with_uncertainty(
             
             # Step 4: Validate against canonical schema
             try:
-                validate_uq_result_schema(item_result, compute_item.name)
+                # This internal batch has identical keys and Python scalar
+                # types throughout. Validate its shared schema/config once;
+                # external and heterogeneous UQ producers still validate rows.
+                if not uncertainty_dict:
+                    validate_uq_result_schema(item_result, compute_item.name)
             except UQSchemaValidationError as e:
                 logger.error(f"UQ schema validation failed for {compute_item.name}: {e}")
                 raise
@@ -2424,7 +2438,7 @@ def _execute_select(
     # Check if this is a bridge query from communities
     if hasattr(select, "_from_communities") and select._from_communities is not None:
         return _execute_community_bridge(network, select, params, progress=progress)
-    
+
     # Check if community detection with UQ is requested
     if hasattr(select, "community_config") and select.community_config:
         # Check if UQ is also requested
@@ -2441,7 +2455,7 @@ def _execute_select(
                 provenance_builder=provenance_builder,
                 provenance_record=provenance_record
             )
-    
+
     # Check if compositional UQ should be applied (aggregate/summarize/order_by/coverage with UQ)
     if should_apply_compositional_uq(select):
         if progress:
@@ -2451,11 +2465,11 @@ def _execute_select(
             provenance_builder=provenance_builder,
             provenance_record=provenance_record
         )
-    
+
     # Check if selection query with UQ is requested
     if hasattr(select, "uq_config") and select.uq_config and select.uq_config.method:
         from .selection_uq import is_selection_query, execute_selection_with_uq
-        
+
         if is_selection_query(select):
             if progress:
                 logger.info("Detected selection query with UQ - routing to SelectionUQ")
@@ -2679,11 +2693,11 @@ def _execute_select(
     attributes: Dict[str, Dict] = {}
     if select.select_cols or select.rename_map:
         _add_intrinsic_node_attributes(attributes, items, select.target)
-    
+
     # Track approximation usage for provenance (initialize before compute block)
     approx_used = []
     fast_path_enabled = False
-    
+
     if select.compute:
         if progress:
             logger.info(f"Step 3.4: Computing {len(select.compute)} measure(s)")
@@ -2701,7 +2715,7 @@ def _execute_select(
                 current_nodes=items,
                 params={},
             )
-            
+
             for i, compute_item in enumerate(select.compute):
                 if progress:
                     uq_info = _format_uq_info(compute_item)
@@ -2742,8 +2756,6 @@ def _execute_select(
                             approx_used.append(approx_metadata)
                         if is_fast_path:
                             fast_path_enabled = True
-
-
 
                         # Multilayer semantic warning: community detection
                         # without an explicit layer restriction mixes all
@@ -2912,6 +2924,10 @@ def _execute_select(
             G=G,
             progress=progress,
         )
+        if select.aggregate_specs or select.summarize_aggs:
+            grouping_metadata = dict(grouping_metadata or {})
+            grouping_metadata["aggregated"] = True
+            grouping_metadata["keys"] = list(select.group_by or [])
     _record_timing("group_aggregate", (time.monotonic() - stage_start) * 1000)
 
     # Keep eligible items for measuring the rank cutoff after LIMIT.
@@ -2955,7 +2971,6 @@ def _execute_select(
             "measures": approx_used,
             "fast_path": fast_path_enabled,
         }
-
 
     # Set fast_path in provenance if approximation was used
     if fast_path_enabled and provenance_builder is not None:

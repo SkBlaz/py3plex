@@ -60,21 +60,17 @@ benchmark-*.json
 docfiles/_build/
 docfiles/build/
 
-# Ignore build artifacts in docs/ but track the deployed HTML
-# The docs/ folder is served by GitHub Pages and contains:
-# - index.html and other HTML files (tracked)
-# - _static/, _images/, _sources/ directories (tracked)
-# - py3plex_documentation.pdf (tracked)
-# - README.md (tracked)
-# - .nojekyll file (tracked)
-docs/.buildinfo
-docs/.doctrees/
+# HTML is generated and deployed by GitHub Actions, not committed.
+/docs/*
+!/docs/py3plex_documentation.pdf
+!/docs/py3plex_book.pdf
 
 # Auto-generated API documentation (not needed in git, regenerated on build)
 docfiles/AUTOGEN_results/
 docfiles/sources/
 docfiles/source/
 docfiles/_sources/
+docfiles/reference/generated/
 
 # Binaries (users should install separately)
 bin/Infomap
@@ -131,3 +127,6 @@ tmp/
 
 # Lean / Lake build artifacts (formal/)
 formal/.lake/
+
+# Local feedback specifications and paired benchmark output reports
+/feedback/
