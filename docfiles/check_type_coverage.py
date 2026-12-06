@@ -31,7 +31,7 @@ from typing import Dict, List, Optional, Tuple
 
 
 DEFAULT_MIN_COVERAGE = 83.0
-MYPY_TIMEOUT_SECONDS = 1200
+MYPY_TIMEOUT_SECONDS = 600
 
 
 def run_mypy_coverage(

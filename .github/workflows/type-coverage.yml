@@ -11,7 +11,7 @@ jobs:
   type-coverage:
     name: Check Type Coverage
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
     
@@ -28,7 +28,7 @@ jobs:
     
     - name: Install uv
       run: curl -LsSf https://astral.sh/uv/install.sh | sh
-      timeout-minutes: 20
+      timeout-minutes: 5
     
     - name: Install dependencies
       run: |
@@ -46,7 +46,7 @@ jobs:
         source .venv/bin/activate
         cd docfiles
         python3 check_type_coverage.py --json ../type-coverage.json --verbose
-      timeout-minutes: 5
+      timeout-minutes: 12
     
     - name: Display coverage
       run: |
