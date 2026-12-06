@@ -11,21 +11,31 @@ from py3plex.embeddings.netmf import NetMFEmbedder
 
 
 class NetMFEmbedding(BaseEmbedding):
-    """Spectral DeepWalk approximation using NetMF."""
+    """Spectral DeepWalk approximation using NetMF.
+
+    ``dimensions`` is canonical; ``dim`` is an alias. If both are supplied,
+    they must agree. The default embedding dimension remains 128.
+    """
 
     name = "netmf"
 
     def __init__(
         self,
-        dimensions: int = 128,
+        dimensions: int | None = None,
         window: int = 10,
         negative: float = 1.0,
         multilayer: str = "supra",
         gamma: float = 1.0,
         approx: str = "randomized_svd",
         seed: Optional[int] = None,
+        *,
+        dim: int | None = None,
     ) -> None:
-        self.dimensions = dimensions
+        if dimensions is not None and dim is not None and dimensions != dim:
+            raise ValueError("dimensions and dim must agree when both are supplied.")
+        self.dimensions = (
+            dimensions if dimensions is not None else (dim if dim is not None else 128)
+        )
         self.window = window
         self.negative = negative
         self.multilayer = multilayer
@@ -67,4 +77,3 @@ class NetMFEmbedding(BaseEmbedding):
 
     def to_numpy(self) -> np.ndarray:
         return self.transform().to_numpy()
-

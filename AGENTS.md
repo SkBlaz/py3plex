@@ -353,6 +353,53 @@ result.export_bundle("analysis.bundle.json.gz", compress=True)
 
 ## Quick Start: Golden Paths
 
+### Researcher UX contracts
+
+Use `py3plex capabilities --json` to identify the imported package through
+`core.package_path`, `core.version`, and `core.python_executable`. The onboarding
+notebook and guide checkers also print these details; they intentionally test
+whichever package the environment imports, including installed wheels.
+
+`net.basic_stats(display=False)` returns a dictionary without logging:
+`node_replica_count`, `physical_node_count`, `edge_count`, `layer_count`,
+`nodes_per_layer`, and `directed`. With `display=True` (the default), it also logs.
+`net.summary()` and `result.summary_dict()` remain available.
+
+Grouped node and edge aggregates export grouping-key columns in `to_pandas()`,
+including empty tables. Node aggregates use `layer`; edge aggregates use
+`src_layer`/`dst_layer`. These are the existing grouping keys, which may be
+string-normalized. They are not node IDs. `include_grouping=False` omits those
+columns, and `multiindex=True` uses them as an index.
+
+`Q.dynamics(...).on_layers(L["*"])` selects all actual layers, including numeric
+layer IDs. Layer union, intersection, difference and `LayerSet` are supported;
+unknown explicit names fail rather than silently selecting nothing. Empty
+epidemic `trajectories` retain the `replicate`, `step`, `infected`, `susceptible`
+schema, so pandas grouping is valid even when no rows exist.
+
+For quiet diagonal visualization, use
+`net.visualize_network(verbose=False, show=False)` and save the Matplotlib
+figure. This suppresses layout/splitting progress; it does not promise identical
+verbosity behavior for every visualization backend.
+
+`py3plex.ml.embedding.NetMFEmbedding` uses `dimensions` canonically and accepts
+`dim` as an alias. If both are supplied, they must agree.
+
+Replica and degree warnings are concise by default. Import
+`warning_details` from `py3plex.dsl.warnings` and use `with warning_details():`
+for extended explanations. Existing `suppress_warnings(...)` remains supported.
+Use `.compute("degree", kind="intra")` for within-layer degree; grouping alone
+must not be assumed to change the degree definition.
+
+Workflow Python callers retain continue-on-error behavior by default.
+`WorkflowRunner(config, strict=True)` fails fast; `run()` returns a success/status
+dictionary and `runner.successful` exposes aggregate success. The CLI
+`run-config` fails fast by default; `--continue-on-error` runs later operations
+but still exits nonzero on failure. Configured output includes a separate
+`workflow_status.json`; unexecuted operations are marked `not_run`. Strict mode
+does not roll back prior artifacts. If the summary itself uses that filename,
+status is written to `workflow_status.report.json`.
+
 **Validation status**:
 - Path 1 and Path 2 are exercised in `tests/test_agents_golden_paths.py`
 - Path 3, Path 4, and Path 5 are advanced workflows and may require optional modules or setup in the current environment

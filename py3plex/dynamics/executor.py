@@ -318,7 +318,7 @@ def _prepare_network(network: Any, layer_expr: Any) -> Tuple[
     return nodes, adj_matrix, node_to_idx, layer_info
 
 
-def _evaluate_layer_expr(layer_expr: Any, network: Any) -> Set[str]:
+def _evaluate_layer_expr(layer_expr: Any, network: Any) -> Set[Any]:
     """Evaluate a layer expression to get active layers.
 
     Args:
@@ -328,32 +328,52 @@ def _evaluate_layer_expr(layer_expr: Any, network: Any) -> Set[str]:
     Returns:
         Set of active layer names
     """
+    available = {
+        node[1]
+        for node in network.core_network
+        if isinstance(node, tuple) and len(node) >= 2
+    }
     if layer_expr is None:
-        return set()
+        return available
 
-    # Handle LayerExpr from AST
+    def expand(name: Any) -> Set[Any]:
+        if name == "*":
+            return available.copy()
+        matches = {
+            layer for layer in available if layer == name or str(layer) == str(name)
+        }
+        if not matches:
+            raise SimulationConfigError(
+                "layers",
+                f"Unknown layer {name!r}. Available layers: "
+                f"{sorted(available, key=lambda value: (type(value).__name__, repr(value)))!r}. "
+                "Omit on_layers() or use L['*'] to select all layers.",
+            )
+        return matches
+
+    if hasattr(layer_expr, "resolve"):
+        names = layer_expr.resolve(network, strict=True, warn_empty=False)
+        return {layer for layer in available if layer in names or str(layer) in names}
+
     if hasattr(layer_expr, 'terms') and hasattr(layer_expr, 'ops'):
         if not layer_expr.terms:
             return set()
 
-        result = {layer_expr.terms[0].name}
+        result = expand(layer_expr.terms[0].name)
 
         for i, op in enumerate(layer_expr.ops):
-            next_term = layer_expr.terms[i + 1].name
+            next_term = expand(layer_expr.terms[i + 1].name)
 
             if op == "+":
-                result.add(next_term)
+                result |= next_term
             elif op == "-":
-                result.discard(next_term)
+                result -= next_term
             elif op == "&":
-                if next_term in result:
-                    result = {next_term}
-                else:
-                    result = set()
+                result &= next_term
 
         return result
 
-    return set()
+    raise SimulationConfigError("layers", "Expected a layer expression or LayerSet.")
 
 
 def _get_layer_indices(layer_info: Dict[str, List[Any]],

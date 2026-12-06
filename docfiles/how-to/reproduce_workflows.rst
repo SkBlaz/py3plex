@@ -103,13 +103,25 @@ YAML and JSON use the same schema:
 
 Use distinct dataset names and check every operation's dataset reference.
 Result keys are ``<dataset>_<operation>_<index>``, with a zero-based index
-across the operations list. Operations that fail or reference a missing
-dataset are logged and skipped; check that the expected result keys exist
-before using the output.
+across the operations list. Python callers continue after individual operation
+failures by default, preserving the existing behavior. Construct
+``WorkflowRunner(config, strict=True)`` to stop and raise on the first failure.
+This is fail-fast, not transactional rollback. Each ``run()`` clears prior
+in-memory results and returns a dictionary with ``successful`` and
+``operations``; ``runner.successful`` is also available.
+
+The CLI is strict by default.
+``py3plex run-config workflow.yaml --continue-on-error`` continues after operation
+failures but still returns a nonzero exit code. When output is configured,
+``workflow_status.json`` records overall success, per-operation status
+(``success``, ``failed``, ``skipped``, ``not_run``), and errors, separately from the
+unchanged results summary. If the summary is configured with that filename,
+status is written to ``workflow_status.report.json`` instead.
 
 Run ``WorkflowConfig.validate()`` to inspect configuration errors without
 executing the workflow. See :doc:`../reference/api_index` for operation
 parameters and :doc:`../user_guide/recipes_and_workflows` for more examples.
+``run()`` raises ``Py3plexFormatError`` on validation failure.
 
 DSL-Driven Analysis Workflows
 ------------------------------

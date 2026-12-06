@@ -281,7 +281,9 @@ def _visualize_diagonal_style(
     Returns:
         Matplotlib axis object
     """
-    network_labels, graphs, multilinks = network_obj.get_layers("diagonal")
+    network_labels, graphs, multilinks = network_obj.get_layers(
+        "diagonal", verbose=verbose
+    )
     if no_labels:
         network_labels = None
 
@@ -289,7 +291,7 @@ def _visualize_diagonal_style(
     ax = _draw_diagonal_layers(graphs, network_labels, parameters_layers, axis, verbose)
 
     # Draw multi-edges
-    for edge_type, edges in tqdm.tqdm(multilinks.items()):
+    for edge_type, edges in tqdm.tqdm(multilinks.items(), disable=not verbose):
         ax = _draw_multiedges_for_type(
             graphs,
             edges,
@@ -1343,10 +1345,10 @@ class multi_layer_network:
         )
         node_degree_vector = dict(nx.degree(self.core_network)).values()
         mean_degree = np.mean(list(node_degree_vector))
-        
+
         # Include capabilities in summary
         caps = self.capabilities()
-        
+
         return {
             "Number of layers": unique_layers,
             "Nodes": nodes,
@@ -1399,22 +1401,22 @@ class multi_layer_network:
         # Check cache
         if not force_recompute and hasattr(self, '_cached_capabilities'):
             return self._cached_capabilities
-        
+
         # Import here to avoid circular dependency
         from py3plex.requirements import NetworkCapabilities
-        
+
         # Initialize with defaults
         directed = self.directed
-        
+
         # Get nodes and edges
         nodes = list(self.get_nodes())
         edges = list(self.core_network.edges(data=True)) if self.core_network else []
-        
+
         # Analyze layers
         layers = set()
         base_nodes = set()
         node_layer_pairs = set()
-        
+
         for node in nodes:
             if isinstance(node, tuple) and len(node) >= 2:
                 node_id, layer = node[0], node[1]
@@ -1424,11 +1426,11 @@ class multi_layer_network:
             else:
                 # Single layer or non-tuple node
                 base_nodes.add(node)
-        
+
         layer_count = len(layers) if layers else 1
         base_node_count = len(base_nodes) if layers else None
         node_replica_count = len(node_layer_pairs) if layers else None
-        
+
         # Determine network mode
         if layer_count == 1 or not layers:
             mode = "single"
@@ -1436,7 +1438,7 @@ class multi_layer_network:
             mode = "multiplex"
         else:
             mode = "multilayer"
-        
+
         # Determine replica model
         if mode == "single":
             replica_model = "none"
@@ -1445,7 +1447,7 @@ class multi_layer_network:
             if base_nodes and layers:
                 expected_replicas = len(base_nodes) * len(layers)
                 actual_replicas = len(node_layer_pairs)
-                
+
                 if actual_replicas == expected_replicas:
                     replica_model = "strict"
                 elif actual_replicas < expected_replicas:
@@ -1456,24 +1458,24 @@ class multi_layer_network:
                 replica_model = "none"
         else:
             replica_model = "none"
-        
+
         has_missing_replicas = (replica_model == "partial")
-        
+
         # Determine interlayer coupling
         has_interlayer = False
         has_identity_coupling = False
-        
+
         for u, v, data in edges:
             if isinstance(u, tuple) and isinstance(v, tuple) and len(u) >= 2 and len(v) >= 2:
                 u_id, u_layer = u[0], u[1]
                 v_id, v_layer = v[0], v[1]
-                
+
                 if u_layer != v_layer:
                     has_interlayer = True
                     # Check if it's identity coupling (same base node, different layers)
                     if u_id == v_id:
                         has_identity_coupling = True
-        
+
         if has_identity_coupling and has_interlayer:
             interlayer_coupling = "both"
         elif has_identity_coupling:
@@ -1482,23 +1484,23 @@ class multi_layer_network:
             interlayer_coupling = "explicit_edges"
         else:
             interlayer_coupling = "none"
-        
+
         # Determine if weighted
         weighted = False
         weight_values = []
-        
+
         for u, v, data in edges:
             if 'weight' in data:
                 weighted = True
                 weight_values.append(data['weight'])
-        
+
         # Determine weight domain
         weight_domain = None
         if weighted and weight_values:
             all_binary = all(w in (0, 1) for w in weight_values)
             all_positive = all(w > 0 for w in weight_values)
             all_integer = all(isinstance(w, int) or w == int(w) for w in weight_values)
-            
+
             if all_binary:
                 weight_domain = "binary"
             elif all_positive:
@@ -1508,24 +1510,24 @@ class multi_layer_network:
                     weight_domain = "positive"
             else:
                 weight_domain = "real"
-        
+
         # Check for self-loops and parallel edges
         has_self_loops = False
         has_parallel_edges = False
-        
+
         if self.core_network:
             # Check self-loops
             has_self_loops = any(u == v for u, v in self.core_network.edges())
-            
+
             # Check parallel edges (only relevant for MultiGraph)
             if isinstance(self.core_network, (nx.MultiGraph, nx.MultiDiGraph)):
                 for u, v in self.core_network.edges():
                     if self.core_network.number_of_edges(u, v) > 1:
                         has_parallel_edges = True
                         break
-        
+
         total_edges = len(edges)
-        
+
         # Create capabilities object
         capabilities = NetworkCapabilities(
             mode=mode,
@@ -1542,10 +1544,10 @@ class multi_layer_network:
             has_parallel_edges=has_parallel_edges,
             total_edges=total_edges,
         )
-        
+
         # Cache the result
         self._cached_capabilities = capabilities
-        
+
         return capabilities
 
     def get_unique_entity_counts(self):
@@ -1591,58 +1593,65 @@ class multi_layer_network:
             nodes_per_layer_counts,
         )
 
-    def basic_stats(self, target_network=None):
-        """A method for obtaining a network's statistics.
+    def basic_stats(
+        self, target_network=None, *, display: bool = True
+    ) -> Dict[str, Any]:
+        """Return structured network statistics, optionally logging them.
 
         Displays:
         - Basic network info (nodes, edges)
         - Total unique nodes (counting each (node, layer) as unique)
         - Unique node IDs (across all layers)
         - Per-layer node counts
+
+        Args:
+            target_network: Optional NetworkX graph to summarize.
+            display: Log statistics when True; False is useful in batch jobs.
+
+        Returns:
+            Counts of replicas, physical nodes, edges, and nodes per layer.
         """
-
-        if self.sparse_enabled:
-            self.monitor(
-                "Only sparse matrix is loaded for efficiency! Converting to .px for this task!"
+        graph = self.core_network if target_network is None else target_network
+        if graph is not None and not isinstance(graph, nx.Graph):
+            graph = nx_from_scipy_sparse_matrix(
+                graph, create_using=nx.DiGraph() if self.directed else nx.Graph()
             )
-        else:
-
-            if self.verbose:
-                self.monitor("Computing core stats of the network")
-
-            if target_network is None:
-                logger.info(nx_info(self.core_network))
-                total_nodes, unique_ids, nodes_per_layer = (
-                    self.get_unique_entity_counts()
-                )
-                logger.info(
-                    f"Number of unique nodes (as node-layer tuples): {total_nodes}"
-                )
-                logger.info(
-                    f"Number of unique node IDs (across all layers): {unique_ids}"
-                )
-
-                if nodes_per_layer:
-                    logger.info("Nodes per layer:")
-                    for layer, count in sorted(nodes_per_layer.items()):
-                        logger.info(f"  Layer '{layer}': {count} nodes")
-
+        nodes = list(graph) if graph is not None else []
+        layer_counts = defaultdict(int)
+        physical_nodes = set()
+        for node in nodes:
+            if isinstance(node, tuple) and len(node) >= 2:
+                physical_nodes.add(node[0])
+                layer_counts[node[1]] += 1
             else:
-                logger.info(nx_info(target_network))
-                total_nodes, unique_ids, nodes_per_layer = (
-                    self.get_unique_entity_counts()
-                )
-                logger.info(
-                    f"Number of unique nodes (as node-layer tuples): {total_nodes}"
-                )
-                logger.info(
-                    f"Number of unique node IDs (across all layers): {unique_ids}"
-                )
+                physical_nodes.add(node)
+        stats = {
+            "node_replica_count": len(nodes),
+            "physical_node_count": len(physical_nodes),
+            "edge_count": graph.number_of_edges() if nodes else 0,
+            "layer_count": len(layer_counts),
+            "nodes_per_layer": dict(layer_counts),
+            "directed": graph.is_directed() if graph is not None else self.directed,
+        }
+        if not display:
+            return stats
 
-                if nodes_per_layer:
-                    logger.info("Nodes per layer:")
-                    for layer, count in sorted(nodes_per_layer.items()):
-                        logger.info(f"  Layer '{layer}': {count} nodes")
+        if self.verbose:
+            self.monitor("Computing core stats of the network")
+        if graph is not None:
+            logger.info(nx_info(graph))
+        logger.info(
+            f"Number of unique nodes (as node-layer tuples): {stats['node_replica_count']}"
+        )
+        logger.info(
+            f"Number of unique node IDs (across all layers): {stats['physical_node_count']}"
+        )
+        if layer_counts:
+            logger.info("Nodes per layer:")
+            for layer, count in layer_counts.items():
+                logger.info(f"  Layer '{layer}': {count} nodes")
+
+        return stats
 
     def to_networkx(self) -> nx.Graph:
         """Convert the multilayer network to a NetworkX graph.
@@ -1772,7 +1781,7 @@ class multi_layer_network:
         # Get all unique layers
         layers = set()
         nodes_by_layer = defaultdict(set)
-        
+
         for node in self.get_nodes():
             node_id, layer = node
             layers.add(layer)
@@ -1796,7 +1805,7 @@ class multi_layer_network:
             verbose=False,
             coupling_weight=self.coupling_weight
         )
-        
+
         # Initialize the core network
         multiplex_net._initiate_network()
 
@@ -1810,7 +1819,7 @@ class multi_layer_network:
             u, v, attr = edge
             u_id, u_layer = u
             v_id, v_layer = v
-            
+
             # Only copy edge if both nodes are in aligned set
             if u_id in aligned_nodes and v_id in aligned_nodes:
                 multiplex_net.core_network.add_edge(u, v, **attr)
@@ -1874,7 +1883,7 @@ class multi_layer_network:
             directed=self.directed,
             verbose=False
         )
-        
+
         # Initialize the core network
         multilayer_net._initiate_network()
 
@@ -1891,11 +1900,11 @@ class multi_layer_network:
             else:
                 # Shouldn't happen, but handle 3-tuple case
                 u, v, attr = edge_data
-            
+
             # Skip coupling edges if requested
             if remove_coupling and attr.get("type") == "coupling":
                 continue
-                
+
             multilayer_net.core_network.add_edge(u, v, **attr)
 
         return multilayer_net
@@ -1937,7 +1946,7 @@ class multi_layer_network:
         # Validate method parameter first
         if method not in ("union", "first", "count"):
             raise ValueError(f"Unknown method: {method}. Use 'union', 'first', or 'count'")
-            
+
         # Create output graph
         if self.directed:
             flat_graph = nx.DiGraph()
@@ -1953,27 +1962,27 @@ class multi_layer_network:
         for node in self.get_nodes():
             node_id, layer = node
             unique_nodes.add(node_id)
-        
+
         flat_graph.add_nodes_from(unique_nodes)
 
         # Aggregate edges
         edge_data = defaultdict(lambda: {'weight': 0, 'count': 0, 'attrs': None})
-        
+
         for edge in self.get_edges(data=True):
             u, v, attr = edge
             u_id, u_layer = u
             v_id, v_layer = v
-            
+
             # Skip inter-layer edges (only aggregate intra-layer edges)
             if u_layer != v_layer:
                 continue
-            
+
             edge_key = (u_id, v_id)
-            
+
             # Store attributes from first occurrence
             if edge_data[edge_key]['attrs'] is None:
                 edge_data[edge_key]['attrs'] = dict(attr)
-            
+
             # Accumulate based on method
             if method == "union":
                 # Sum weights
@@ -2709,7 +2718,7 @@ class multi_layer_network:
         The hairball style returns node colors and a graph.
         """
 
-        if self.verbose:
+        if self.verbose and verbose:
             self.monitor("Network splitting in progress")
 
         # multilayer visualization
@@ -4543,13 +4552,13 @@ class multi_layer_network:
         # Initialize partitions storage if needed
         if not hasattr(self, '_partitions'):
             self._partitions = {}
-        
+
         # Store partition with name and metadata
         self._partitions[name] = {
             'partition': partition.copy(),
             'meta': meta or {}
         }
-        
+
         # Store partition as node attribute (default partition uses "community")
         attr_name = "community" if name == "default" else f"community_{name}"
         for (node, layer), community_id in partition.items():
@@ -4640,12 +4649,12 @@ class multi_layer_network:
                         partition[(node, layer)] = comm_id
                 return partition if partition else None
             return None
-        
+
         partition_data = self._partitions.get(name)
         if partition_data:
             return partition_data['partition']
         return None
-    
+
     def list_partitions(self) -> List[str]:
         """
         List all named partitions stored in the network.
