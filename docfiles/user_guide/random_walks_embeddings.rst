@@ -16,6 +16,58 @@ Random walks are fundamental building blocks for many graph algorithms:
 - **Diffusion processes**: Model information or disease propagation
 - **Community detection**: Identify network structure through walk patterns
 
+Leakage-free Link Prediction
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Split observed links **before** learning embeddings. The end-to-end evaluator
+fits a fresh model on an independent training network, removes every parallel
+channel of each held-out link, and trains the logistic probe only on training
+examples. It never changes the input network.
+
+.. code-block:: python
+
+    from py3plex.ml.embedding import (
+        Node2VecEmbedding,
+        evaluate_link_prediction_model,
+    )
+
+    report = evaluate_link_prediction_model(
+        network,
+        lambda: Node2VecEmbedding(
+            dimensions=32, walk_length=40, num_walks=10, seed=42
+        ),
+        test_size=0.3,
+        random_state=42,
+    )
+    print(report["roc_auc"], report["average_precision"])
+    print(report["split"]["test_positive_edges"])
+
+For multilayer networks, endpoints retain their full ``(node, layer)`` identity.
+Automatic negatives are unique non-links in the **original** graph, sampled
+within the observed positive layer pairs. Self-links and identity links between
+replicas are not prediction targets; identity coupling remains training context.
+Too few non-links raises ``EmbeddingError`` rather than silently sampling existing
+links. Supply ``negative_edges`` explicitly to use fewer negatives or a different
+candidate distribution.
+
+Directed links retain orientation: reciprocal arcs are separate targets, and the
+default edge features concatenate source and target vectors in order. Symmetric
+feature operators and built-in embedding backends that discard directed semantics
+(LINE, NetMF, supra spectral, MNE, and MELL) are rejected for directed evaluation.
+
+``split_link_prediction(network, ...)`` exposes the same split and training network
+for custom workflows. ``evaluate_link_prediction_embeddings`` remains a probe for
+already learned vectors; it cannot establish that test links were excluded during
+embedding training.
+
+This protocol is static and transductive. It can disconnect the training network
+and create isolated nodes; the model must support those nodes. Retained attributes
+must not encode held-out labels. Custom models must use only the supplied training
+network and start unfitted. Set the embedding seed separately from the split seed.
+Average precision reflects the sampled class distribution, not the prevalence of
+links among all possible pairs. Temporal prediction requires chronological splits
+and is not provided by this helper.
+
 Key Features
 ~~~~~~~~~~~~
 
