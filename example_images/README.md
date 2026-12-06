@@ -2,29 +2,50 @@
 
 This directory contains example visualizations showcasing the capabilities of py3plex.
 
-## Mosaic Banners
+## README Flagship
 
-Three mosaic banners have been created to showcase py3plex visualizations:
+`py3plex_showcase.png` is a scientific plate based on the bundled
+Aarhus CS department dataset (61 people, five layers, 620 observed
+relationships). Every panel uses that network:
 
-### 1. py3plex_showcase.png
-**Featured in main README**
-- Professional showcase with varied layout
-- Features 11 different visualization types
-- Dimensions: 3318 x 1425 pixels
-- Visualizations included:
-  - Multilayer diagonal layout
-  - Edge-colored projection
-  - Radial layers with inter-layer edges
-  - Small multiples
-  - Supra-adjacency heatmap
-  - Hairball plot
-  - Community detection
-  - Network embeddings
-  - Temporal networks
-  - Radial compact layout
-  - Biomine community
-  - Complete analysis
-  - Multilayer network analysis
+- Native `draw_multilayer_default` and `draw_multiedges` visualization, with
+  colored layers, curved adjacent-layer identity links, and shared physical-node
+  positions. The same layer colors identify the dynamics traces.
+- An executed DSL query returning the highest-degree replica in each layer.
+  An arrow connects the code to its result table. Degree includes the identity
+  coupling added by the dataset loader.
+- The full supra-adjacency matrix ordered by multiplex Louvain assignment,
+  with actual community counts and modularity. `multilayer_louvain` optimizes
+  layer-aware modularity with a separate null model per layer and identity
+  coupling (`gamma=1`, `omega=0.8`), not Louvain on a flattened graph.
+- SIR simulations via `Q.dynamics`, comparing the full multiplex against
+  `to_multilayer(remove_coupling=True)`. Both scenarios retain the same replica
+  order, intralayer ties, parameters, random seeds, and initial infections.
+  Colored curves show per-layer means in the full multiplex; black solid and
+  dashed curves compare overall means across 24 matched replicates. The
+  denominator is node replicas, not physical people.
+
+Regenerate it from the repository root:
+
+```bash
+PYTHONHASHSEED=0 python create_flagship_image.py
+```
+
+The output is 1960 x 1260 pixels. The shared layout, Louvain algorithm, and
+simulations use seed 42. The epidemic is an illustrative experiment, not
+observed infection data. The command also fixes Python's hash seed because
+Louvain's traversal order can otherwise change between processes.
+
+Rendering requires `pdflatex` and `pdftoppm` on PATH. All typography is
+typeset by LaTeX in Computer Modern (including typewriter code); the PDF is
+rasterized to an RGB PNG, retaining color only for layer identity while the
+rest of the plate stays monochrome. No source screenshots are required.
+
+## Legacy Mosaic Banners
+
+The older mosaic layouts remain available through `create_mosaic_banner.py`.
+Its `create_showcase_collage()` function generates the former screenshot
+collage and should not be used to regenerate the README flagship.
 
 ### 2. py3plex_mosaic_banner.png
 **3x3 grid layout**
@@ -43,13 +64,12 @@ Three mosaic banners have been created to showcase py3plex visualizations:
 To regenerate the mosaic banners:
 
 ```bash
-cd /home/runner/work/py3plex/py3plex
-python create_mosaic_banner.py
+python -c "from create_mosaic_banner import create_mosaic_banner, create_compact_banner; create_mosaic_banner('example_images'); create_compact_banner('example_images')"
 ```
 
 This script:
 - Loads existing example images from this directory
-- Creates three different banner layouts
+- Creates the grid and horizontal banner layouts
 - Saves them back to this directory
 
 ## Individual Visualizations
