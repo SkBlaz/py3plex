@@ -1,70 +1,38 @@
 .. _visualization-chapter:
 
-Visualization as Diagnostic Analysis
-====================================
+Visualization: Diagnose State and Layout Separately
+===================================================
 
-Visualization in multilayer work is best used as a diagnostic instrument, not as proof by picture.
+``figures()`` in ``scripts/book_companion.py`` constructs both figures from
+the canonical network with Matplotlib's headless backend. The full function
+is in the companion source; tests verify the input graph is unchanged.
 
-Analytical Purpose of Plots
----------------------------
+.. figure:: ../_build/evidence/representations.png
+   :width: 100%
 
-Use visualization to test hypotheses about structure:
+   Same station population, two representations. Left: color is mode, labels
+   are physical station IDs, solid lines are routes and faint dashed lines
+   are three-minute identity transfers. Equal node sizes encode no score.
+   Right: union of physical endpoint pairs, repeated routes collapsed and
+   transfer state omitted; circular placement has no geographical meaning.
+   The question is what the projection discards, not which picture is nicer.
 
-* Are layers genuinely distinct or mostly redundant?
-* Are bridging nodes meaningful connectors or layout artifacts?
-* Are inter-layer links interpretable under the domain model?
+The left grid makes the bus isolates and identity continuity inspectable.
+The right panel cannot distinguish mode changes from continuous travel.
+Neither plot contains a measured flow or demand.
 
-If the plot cannot answer one of these questions, it is likely decorative.
+.. figure:: ../_build/evidence/layouts.png
+   :width: 100%
 
-A Focused Workflow
-------------------
+   Identical projected topology in two spring layouts, seeds 7 and 42,
+   unweighted layout forces. Arrows identify C in each panel. Apparent
+   distances and separation change, but C's neighbors do not. This is a
+   layout diagnostic, not evidence of a changed bridge.
 
-.. code-block:: python
-
-    from py3plex.visualization.multilayer import draw_multilayer_default
-
-    labels, layer_graphs, interlayer_links = network.get_layers()
-    draw_multilayer_default(dict(zip(labels, layer_graphs)), display=False)
-
-Implementation note: layout defaults are convenience choices. They are not statistical estimators.
-
-Paired-Figure Diagnostic Concept
---------------------------------
-
-Use two panels of the same network with different layout seeds. If a bridge narrative appears only in one seed, treat it as a layout-sensitive hypothesis, not a structural fact.
-
-Common Analyst Failure Modes
-----------------------------
-
-1. **"Large node means key actor, ship it."**
-   Often false when size encodes aggregate degree across incomparable layers.
-
-2. **"Dense layer means stronger subsystem."**
-   May reflect data collection bias, sampling intensity, or thresholding rules.
-
-3. **"Clean visual split means true modularity."**
-   May be a force-layout artifact with no robust metric support.
-
-How to Make Plots More Trustworthy
-----------------------------------
-
-* annotate what is encoded by size, color, and edge opacity,
-* compare at least two layout seeds for stability,
-* pair visual claims with numeric checks (coverage, centrality summaries, modularity diagnostics),
-* keep layer-specific and global plots side-by-side.
-
-Plot-to-Metric Follow-Up Workflow
----------------------------------
-
-If a plot suggests "Node X is a cross-layer broker," follow immediately with a numeric check (for example, per-layer betweenness plus coverage threshold) before making any interpretive claim.
-
-When Not to Rely on Visualization
----------------------------------
-
-For very large graphs, visual clutter makes node-level interpretation unreliable. Prefer summary statistics and targeted subgraph diagnostics.
-Multilayer plots become actively misleading when edge density and overlap force occlusion that can fabricate apparent hubs or apparent separations not supported by underlying metrics.
-
-Conclusion
-----------
-
-In this book, visualizations are exploratory and communicative aids. Claims should be grounded in reproducible computations, with plots used to expose potential structure and potential misunderstanding.
+The structural follow-up is an explicit removal test. C has four distinct
+neighbors in the projection, but removing it leaves A--B--D--E connected;
+it is not an articulation point. The companion tests this independently of
+layout. A genuine cross-layer brokerage diagnosis instead uses the
+transportation chapter's weighted, cross-mode endpoint statistic.
+Within-layer betweenness followed by coverage would establish only repeated
+prominence and cannot confirm a visual transfer-broker story.

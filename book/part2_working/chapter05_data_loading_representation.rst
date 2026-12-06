@@ -1,101 +1,51 @@
 .. _data-loading-chapter:
 
-Data Loading and Representation Choices
-=======================================
+Constructing One Canonical Commuter Fixture
+===========================================
 
-Loading data is not a clerical step. Representation decisions made here determine what your metrics can mean later.
+**Status: synthetic.** A--E are physical station IDs, not real locations.
+Each appears in ``metro``, ``bus`` and ``walk``. A walk is an ordinary
+within-mode route; changing modes is an interlayer identity edge.
+No temporal aggregation, hidden dataset or automatic multiplex coupling
+is used.
 
-Representation Decisions with Analytical Consequences
------------------------------------------------------
-
-Before importing anything, answer:
-
-1. What constitutes a layer in this domain?
-2. Are inter-layer edges observed data, inferred links, or modeling conveniences?
-3. Are edge weights comparable across layers?
-4. What entity identity rules resolve duplicates and missingness?
-
-These decisions should be documented alongside code.
-
-A Minimal, Auditable Loading Pattern
-------------------------------------
-
-.. code-block:: python
-
-    from py3plex.core import multinet
-
-    net = multinet.multi_layer_network(directed=False)
-    net.add_nodes([
-        {'source': 'Alice', 'type': 'social'},
-        {'source': 'Alice', 'type': 'work'},
-        {'source': 'Bob',   'type': 'social'},
-    ])
-    net.add_edges([
-        {'source': 'Alice', 'target': 'Bob',
-         'source_type': 'social', 'target_type': 'social'},
-    ])
-
-    layers = net.layers
-    print(layers)
-
-Implementation detail: py3plex expects explicit layer attributes in node and edge dictionaries for multilayer semantics.
-
-Bad Import / Corrected Import (Layer Naming)
---------------------------------------------
-
-.. code-block:: python
-
-    # Bad: inconsistent layer labels create artificial layer splits
-    bad_edges = [
-        {'source': 'Alice', 'target': 'Bob', 'source_type': 'Social', 'target_type': 'social'},
-    ]
-
-    # Corrected: normalize labels before import
-    fixed_edges = [
-        {'source': 'Alice', 'target': 'Bob', 'source_type': 'social', 'target_type': 'social'},
-    ]
-
-Format Selection (Practical Rule)
----------------------------------
-
-Use format choice as a workflow decision:
-
-* **CSV/edgelist:** transparent and easy to diff; good for iterative cleaning.
-* **GraphML/GML:** richer metadata, stronger interoperability.
-* **Arrow/Parquet pipelines:** useful when throughput and schema stability matter.
-
-No format is universally best. Prefer the one that minimizes ambiguity in your current pipeline.
-
-Validation Before Analysis
---------------------------
-
-At minimum, validate:
-
-* layer names and counts,
-* missing node or layer labels,
-* self-loops and duplicate edges (if relevant to your methods),
-* weight domain assumptions (non-negative, normalized, etc.).
-* explicit distinction between coupling edges and domain edges.
-
-A naive mistake is to accept parser success as data validity.
-
-Coupling Edges vs Domain Edges
-------------------------------
-
-Coupling edges encode identity continuity across layers (for example, ``Alice_social`` to ``Alice_work``), while domain edges encode real relations inside a domain layer (for example, trust or transaction ties). Mixing both without tags makes transfer intensity look like domain connectivity and can distort both centrality and community interpretation.
-
-What Can Go Wrong
+Domain Edge Table
 -----------------
 
-* Layer labels encoded inconsistently (e.g., `Social`, `social`, `soc`).
-* Coupling edges mixed with domain edges without tagging.
-* Flattened imports accidentally treated as multilayer outputs.
-* Cross-layer weights treated as comparable when one layer uses probabilities and another uses counts (for example, 0.8 reliability vs 80 interactions).
-* Missingness concentrated in one layer, causing false "low influence" or unstable community assignments for nodes that are merely under-observed.
+.. include:: ../_build/evidence/commuter_edges.txt
 
-These errors usually survive until interpretation, where they are expensive to detect.
+All rows are undirected. There is one channel per listed endpoint pair.
+Every station has a three-minute transfer between each unordered pair of
+its modes, producing 15 additional edges. Transfers carry ``type="coupling"``
+and routes ``type="route"``. The metro capacity proxy is 1000 per hour;
+other domain routes use 200. Initial ``cost_min`` equals ``time_min``.
+``weight=1.0`` is only a generic strength field.
+Bus-only station isolates remain in the replica population.
 
-Recommendation
---------------
+Construction Function
+---------------------
 
-Treat data loading code as part of your methodological appendix. If another analyst cannot reconstruct your representation choices from that code, the pipeline is not yet ready. At the end of loading, save a reproducibility bundle containing the cleaned input snapshot, layer schema, entity-resolution rules, and a machine-readable load manifest (versions, parsing options, and checksums).
+The complete, executable function is printed from the source used by the
+build, not maintained as a separate pseudocode listing:
+
+.. literalinclude:: ../../scripts/book_companion.py
+   :pyobject: commuter_network
+   :language: python
+
+The long function may span pages; each expression is source-wrapped.
+The companion's ``commuter.json`` serializes nodes, per-edge attributes,
+identity edges and multigraph keys. Its full SHA-256 is in ``manifest.json``.
+Counts alone cannot identify this graph.
+
+Validation and Import Boundaries
+--------------------------------
+
+Dictionary node input preserves explicit identity and layer; dictionary edge
+input specifies both endpoint layers. A label such as ``Metro`` would be a
+different layer, not an alias. Normalize labels in the source acquisition
+step only if domain rules justify equivalence.
+
+For a new dataset, define its parsing and missingness policy separately;
+this fixture makes no claim that CSV parser success validates scientific
+data. The later metric and disruption chapters use this exact graph without
+changing station IDs, adding bikes or silently adjusting transfer costs.

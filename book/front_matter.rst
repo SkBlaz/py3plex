@@ -23,7 +23,11 @@ The book assumes intermediate Python fluency, familiarity with standard graph co
 How to Read This Book
 ---------------------
 
-Read the book as a staged argument. **Part I (Foundations)** defines semantics and design boundaries; **Part II (Working Practice)** turns those choices into onboarding, representation, visualization, and algorithm decisions; **Part III (DSL)** makes query logic auditable; **Part IV (Case Studies)** shows where conclusions materially change; and **Part V (Systems)** treats testing and reproducibility as scientific controls. The core chapters carry the argument, while the appendices remain software reference material for implementation detail and lookup.
+Read the book as a staged argument. **Part I** defines and calculates semantics;
+**Part II** constructs and visualizes the canonical network; **Part III** tests
+query scope and selection; **Part IV** reports generated synthetic comparisons,
+including a simpler-model negative control; **Part V** reproduces and validates
+the calculations. The appendices provide source navigation and build commands.
 
 What This Book Deliberately Does Not Do
 ---------------------------------------
@@ -35,12 +39,16 @@ What This Book Deliberately Does Not Do
 About the Software
 ------------------
 
-This edition targets **py3plex 2.0.94**. py3plex implements multilayer data structures, algorithm wrappers, DSL tooling, and workflow utilities. Some operations delegate to single-layer backends after explicit transformations; those transitions are identified in the relevant chapters.
+This edition targets **py3plex 2.0.94**. Backend delegation alone does not
+flatten a replica graph. The relevant chapters specify transformations and
+tested computation graphs, not a native/delegated dichotomy.
 
 Conventions
 -----------
 
-* Code blocks are minimal and intended to expose analytical decisions.
+* Claim-bearing listings are included from the executable companion source.
+* All case studies are constructed synthetic examples, not empirical findings.
+* Numerical tables, plots and plan outputs are generated during the build.
 * We label whether a statement is a **concept**, **implementation choice**, **approximation**, or **workflow recommendation**.
 * Caveats are presented inline where methods are introduced.
 
@@ -59,7 +67,15 @@ The py3plex library is released under the MIT License; this book text is release
 Running Example Used Throughout
 -------------------------------
 
-Across Parts I–V, we repeatedly revisit a three-layer commuter network (metro, bus, and walking-transfer links) to compare a flattened ranking against a multilayer ranking, then stress-test that difference under uncertainty and disruption scenarios.
+Across Parts I--V we revisit five stations in three mode layers: metro, bus
+and walk. Transfers are explicit interlayer edges, not a fourth layer.
+``commuter_network()`` in ``scripts/book_companion.py`` defines the sole
+canonical fixture. Social resampling is demonstrated on a separately
+identified synthetic relation network; no domain outcomes are inferred.
 
 .. note::
    **Version Information:** This book edition is version 2.0.94 (2026), aligned with py3plex 2.0.94 and Python 3.8+ runtime support.
+
+   The tested companion uses CPython 3.12 on Linux and
+   ``book/requirements.lock``. See the companion artifact for its exact
+   source commit and full output hashes.

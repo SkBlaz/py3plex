@@ -1,54 +1,20 @@
-Appendix D: Error Handling and Exception Hierarchy
-===================================================
+Failures and Scientific Interpretation
+======================================
 
-This appendix is a practical reference for the exceptions analysts hit most often.
+The companion treats failed computations as build failures, not missing
+values to replace with zero. A successful run is necessary for reproducing a
+table; it does not establish the validity of a scientific interpretation.
 
-Hierarchy at a Glance
----------------------
+For a DSL workflow, catch ``py3plex.dsl.errors.DslError`` and preserve its
+diagnostic. Its subclasses include ``UnknownLayerError``,
+``UnknownMeasureError``, ``DslSyntaxError`` and ``DslExecutionError``.
+For library file operations, catch ``py3plex.exceptions.Py3plexIOError``.
+Backend calls can raise their own exceptions: NetworkX PageRank raises
+``networkx.PowerIterationFailedConvergence`` when its iteration limit is
+exhausted. Record that failure and review the tolerance and iteration limit;
+do not publish the preceding iterate as a converged score.
 
-.. code-block:: text
-
-    Py3plexException
-    ├── Validation / input errors
-    ├── I/O and serialization errors
-    ├── DSL query errors
-    ├── Algorithm execution/convergence errors
-    └── Configuration errors
-
-High-Frequency Exceptions in Workflow Practice
-----------------------------------------------
-
-* **InvalidLayerError / UnknownLayerError**  
-  Usually indicates schema mismatch or layer-label drift at load time.
-
-* **QuerySyntaxError / DslSyntaxError**  
-  Indicates malformed DSL expressions or invalid builder chaining.
-
-* **QueryExecutionError / DslExecutionError**  
-  Indicates runtime mismatch (missing metric, unsupported operation, grouping misuse).
-
-* **SerializationError / FileFormatError**  
-  Indicates import/export mismatch or malformed files.
-
-* **ConvergenceError**  
-  Indicates iterative algorithms did not stabilize under provided settings.
-
-Workflow-Review Use
--------------------
-
-Exception categories help distinguish software faults from methodological faults. A layer-name error suggests data/schema review; a grouping misuse error suggests query-design review; a convergence error suggests algorithm/parameter sensitivity review.
-
-Minimal Handling Pattern
-------------------------
-
-.. code-block:: python
-
-    from py3plex.exceptions import Py3plexException
-
-    try:
-        result = run_analysis(network)
-    except Py3plexException as e:
-        # Log context, then route to data/query/algorithm review
-        print(f"py3plex workflow error: {e}")
-
-For pedagogical DSL error examples and recovery patterns, see Chapters 9–11.
+These are different from a **scope error**: a query can execute successfully
+while computing on the wrong graph. The deliberately incorrect expectation
+in the testing chapter demonstrates why scientific-answer assertions are
+needed in addition to exception handling.

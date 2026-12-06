@@ -1,77 +1,99 @@
-Case Study 3 — Transportation Network: Resilience Under Layer Disruption
-=========================================================================
+Transportation: Costs, Capacity and a Defined Service Outcome
+=============================================================
 
-This chapter focuses on transportation resilience claims that can be defended under explicit disruption scenarios.
+**Status: constructed synthetic scenario.** We reuse ``commuter_network()``,
+not a city's transport data. These transportation resilience claims apply
+only to the stated toy service model. The unsupported S04/S01 rank changes
+in the earlier edition are withdrawn.
 
-Research Question
------------------
+State Space and Units
+---------------------
 
-Which stations are critical for multimodal resilience, and how does that answer change when one mode is degraded?
+The same five stations have metro, bus and walk replicas, with three-minute
+identity transfers between modes. There is no bike expansion or extra
+"transfer layer": transfers are interlayer **edges**.
+``time_min`` measures minutes; ``capacity_per_hour`` is a throughput proxy.
+``cost_min`` is the distance used by weighted shortest paths.
+The generic ``weight`` field remains one and is not used for routing.
+All routes are undirected; timetables, demand and directional accessibility
+are intentionally absent.
 
-Representation Choices
-----------------------
+Implementing the Disruption
+---------------------------
 
-Layers:
+Reducing capacity alone would not change shortest paths using travel time.
+We therefore declare an explicit, contestable proxy:
 
-* ``metro``
-* ``bus``
-* ``bike``
-* ``walk_transfer``
+.. math::
 
-Simplifying assumption: transfer edges are modeled with fixed penalty weights, though in practice transfer costs vary by time, congestion, and accessibility.
+   c_e = t_e / q_e,\qquad
+   q_e = C_e/C_{e,\mathrm{baseline}}.
 
-Naive Baseline
---------------
+Baseline capacity fraction is one. Metro degradation sets it to 0.6;
+metro generalized cost becomes ``time_min / 0.6``. Other routes and transfers
+are unchanged. This inverse-capacity delay proxy is a **model assumption**,
+not a queueing derivation or a forecast of actual waiting times.
 
-A flattened shortest-path analysis finds globally short routes but hides mode dependency. It cannot separate "fast because metro exists" from "resilient across mode failures."
+.. literalinclude:: ../../scripts/book_companion.py
+   :pyobject: disrupted_network
+   :language: python
 
-Multilayer Resilience Workflow
-------------------------------
+Service Before and After
+------------------------
 
-.. code-block:: python
+Our endpoint population is the ten unordered pairs of distinct physical
+stations. The cost for a pair is the minimum over all start-mode/end-mode
+replica choices; initial mode access and terminal exit are free.
+Transfers during a route cost three minutes. All costs are positive.
+Accessibility is the fraction of these pairs within 20 generalized minutes;
+the second outcome is their mean generalized cost.
 
-    from py3plex.dsl import Q, L
+.. literalinclude:: ../../scripts/book_companion.py
+   :pyobject: accessibility
+   :language: python
 
-    critical = (
-        Q.nodes()
-         .from_layers(L['metro'] + L['bus'] + L['bike'])
-         .compute('betweenness_centrality')
-         .per_layer()
-           .top_k(20, 'betweenness_centrality')
-         .end_grouping()
-         .coverage(mode='at_least', k=2)
-         .execute(network)
-    )
+.. include:: ../_build/evidence/transport.txt
 
-Then run a disruption scenario by removing or down-weighting one layer and recomputing rankings.
-Example scenario: reduce metro edge capacity by 40% to emulate a line-level outage during peak service and recompute top brokerage nodes.
+The budgeted accessibility remains unchanged in this example, while mean
+cost rises. Whether that is acceptable resilience depends on the declared
+service budget; a rank swap alone could establish neither outcome.
+The tests verify that no pair's best cost decreases when metro costs rise.
 
-Why Multilayer Changed the Conclusion
--------------------------------------
+An Actual Cross-Layer Path Statistic
+------------------------------------
 
-Flattened analysis prioritized metro-core stations because it did not account for mode-specific dependency. Under the metro-degradation scenario, Station S04 moved from rank 11 to rank 2 while Station S01 dropped from rank 1 to rank 6, revealing contingency that flattened ranking hid.
+For comparison, ``cross_layer_brokerage()`` uses weighted shortest paths on
+the full replica graph. Its unordered endpoint pairs have distinct station
+IDs **and distinct layers**. Each tied shortest path is equally likely;
+endpoints receive no credit. Each internal replica receives its share of
+each admissible pair's path, divided by the number of admissible pairs,
+including disconnected pairs as zero contributions.
+Person-level scores sum replica scores and may count two visits to different
+replicas of the same station; they are not probabilities of visiting a
+physical station exactly once.
 
-Fragile Assumptions
--------------------
+.. include:: ../_build/evidence/transport_brokerage.txt
 
-1. Temporal aggregation can erase peak-hour fragility (for example, averaging 07:00–09:00 with midday can hide commuting bottlenecks).
-2. Static transfer penalties may understate accessibility constraints.
-3. Missing pedestrian connectivity biases resilience estimates.
+These numbers diagnose mediation of the specified cross-mode paths; the
+service table, not the brokerage ranking, measures our resilience objective.
+The distinction between multimodal state and transfer cost follows the
+modeling problem discussed by [Gallotti2014]_, not an assertion that this
+static fixture is a validated transport simulator.
 
-Reproducibility and Auditability
---------------------------------
+When the Simpler Representation Is Enough
+-----------------------------------------
 
-* fixed seeds for any stochastic components,
-* explicit scenario definitions (what is removed or perturbed),
-* stored query/provenance metadata for each scenario,
-* deterministic export of summary tables.
+``redundant_network()`` supplies a negative control: three identical
+A--B--C--D--E route layers with uniform complete identity coupling.
+The target is the rank ordering of **physical route degree**, not transfers.
+All methods use the same population and ascending-ID tie break.
 
-Transferable Lesson
--------------------
+.. include:: ../_build/evidence/negative_control.txt
 
-For transport planning questions about disruption, multilayer scenario analysis is often more informative than flattened efficiency metrics, but resilience must be stated precisely: resilience of which service objective (for example, retained accessibility), under which degradation model, measured by which metric.
-
-Local Caveat
-------------
-
-This workflow is strongest for topology-driven resilience screening. It is not a substitute for full demand, schedule, or behavioral models; those models can separate interchange importance (transfer criticality) from mode dependence (vulnerability to one transport mode failing).
+The projection's degree equals mean within-layer degree exactly; summed supra
+degree is a positive affine transformation and gives the identical ranking.
+No layer-specific information improves this target. We would choose the
+projection: fewer states, no coupling parameter, same verified conclusion.
+This result is limited to identical layers and this degree target, not a
+theorem about betweenness or transport disruption. A new independent layer,
+uneven coupling or a mode-specific service question invalidates the reduction.

@@ -1,7 +1,7 @@
 .. _gui-chapter:
 
 GUI Overview: Where It Helps, Where It Does Not
-================================================
+===============================================
 
 The py3plex GUI is a convenience interface for interactive exploration, useful for rapid inspection and teaching workflows. It should not replace versioned analytical scripts.
 

@@ -1,57 +1,28 @@
-Appendix C: Detailed Validation Scripts
-========================================
+Executable Validation Sources
+=============================
 
-This appendix complements :ref:`testing-chapter` by grouping script patterns by methodological principle rather than by tool catalog.
+All scientific-answer checks for this edition are in
+``tests/test_book_companion.py``. Run them in the locked companion
+environment, not an arbitrary release environment:
 
-What to Run First
------------------
+.. code-block:: bash
 
-Prioritize, in order:
+   .venv/bin/python -m pytest tests/test_book_companion.py -v
 
-1. conservation/invariant checks on small fixtures,
-2. differential checks across equivalent APIs,
-3. perturbation/UQ stability checks for claim-bearing outputs.
+The detailed contracts are named test functions. For a relabeling invariant
+and the simpler-representation comparison:
 
-These three catch most analytical drift early.
+.. literalinclude:: ../../tests/test_book_companion.py
+   :pyobject: test_relabeling_invariant_and_simpler_representation_negative_control
+   :language: python
 
-Principle 1: Conservation and Structural Invariants
----------------------------------------------------
+These tests check defined quantities, rather than placeholders named
+``invariant_holds`` or ``compare_semantics``. The main testing chapter
+also rejects an intentionally wrong scope assertion.
 
-Use compact tests to verify invariants such as probability conservation in random walks, population conservation in SIS/SIR trajectories, and valid bounds for modularity or centrality outputs.
-
-.. code-block:: python
-
-    # pseudocode: conservation-style check
-    result = run_model(network, seed=42)
-    assert invariant_holds(result)
-
-Principle 2: Differential Equivalence
--------------------------------------
-
-Check that equivalent analysis paths agree when they should.
-
-.. code-block:: python
-
-    # pseudocode: equivalent query paths
-    a = dsl_query_path(network)
-    b = equivalent_graph_ops_path(network)
-    assert compare_semantics(a, b)
-
-Principle 3: Stability Under Perturbation
------------------------------------------
-
-For rank- or partition-based claims, include perturbation or bootstrap checks and report what changed.
-
-.. code-block:: python
-
-    # pseudocode: stability envelope
-    base = compute_ranking(network)
-    perturbed = [compute_ranking(perturb(network, seed=s)) for s in seeds]
-    summarize_rank_stability(base, perturbed)
-
-Methodological Framing
-----------------------
-
-These scripts are not only software QA artifacts. They are methodological controls that bound overinterpretation by testing whether conclusions survive equivalent formulations, perturbations, and known invariants.
-
-For executable, repository-specific script variants, see the ``tests/`` and ``tests/property/`` directories referenced in :ref:`testing-chapter`.
+The complete transport check is
+``test_disruption_changes_cost_not_input_and_service_is_monotone`` in the
+same test file. It verifies the modified capacity and distance fields,
+unchanged non-metro edges, preservation of the input graph, and
+nondecreasing best cost for every reachable replica pair. The transport
+chapter includes the construction and service functions under test.

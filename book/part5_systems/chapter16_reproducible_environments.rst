@@ -1,69 +1,80 @@
-Reproducible Environments and Replayable Analysis
-==================================================
+Reproducing This Edition, Not Just Its Version Number
+=====================================================
 
-Reproducibility is an analytical requirement: independent reviewers must be able to re-run your workflow and verify the assumptions made and parameters used in the analysis.
+The release number 2.0.94 alone does not identify this manuscript revision.
+The **book-companion** CI artifact contains the rendered PDF, generated
+evidence, exact committed source archive, dependency lock and environment
+record. The PR's commit identifies the companion source; the manifest stores
+its full 40-character Git SHA and whether the checkout was dirty.
+A dirty local run is not silently described as a released result.
+The release field is ``py3plex_version: 2.0.94``; it does not replace the
+full source-commit field.
 
-For basic environment setup commands, see Chapter 5. For container/deployment detail, see Appendix B.
+What Is Generated
+-----------------
 
-Reproducibility Stack
+``scripts/book_companion.py`` writes to ``book/_build/evidence/``:
+
+* ``commuter.json`` and the complete edge table;
+* metric-scope, coverage and entity-aggregation tables;
+* controlled social comparisons and raw bootstrap replicate arrays;
+* gene-labelled selection/null frequencies;
+* transport service costs, brokerage and the simpler-model control;
+* two diagnostic figures, actual plan JSON/text and measured approximation;
+* ``manifest.json`` with full input, script, lock and output SHA-256 hashes.
+
+The Sphinx build regenerates these files before reading the manuscript.
+Printed tables are includes from those outputs; there is no separately
+hand-edited numerical result table.
+Performance timings, PDF metadata and environment records are not expected
+to be byte-identical across machines; seeded scientific outputs in the
+locked environment are compared separately.
+
+Exact Commands
+--------------
+
+After the locked installation described earlier, from the source root:
+
+.. code-block:: bash
+
+   .venv/bin/python -m pytest tests/test_book_companion.py
+   .venv/bin/sphinx-build -W -b latex book book/_build/latex
+   cd book/_build/latex
+   pdflatex -halt-on-error -interaction=nonstopmode py3plex_book.tex
+   pdflatex -halt-on-error -interaction=nonstopmode py3plex_book.tex
+   pdflatex -halt-on-error -interaction=nonstopmode py3plex_book.tex
+   cd ../../..
+   .venv/bin/python scripts/check_book_pdf.py \
+       book/_build/latex/py3plex_book.pdf
+
+CI uses ``latexmk`` to perform the necessary reruns and fails on TeX errors
+or clipped content; it no longer treats the existence of some PDF as success.
+It records ``lscpu``, Python, TeX and OS metadata in ``environment.txt``.
+The lock is the tested Python dependency closure; OS and TeX are separately
+recorded, not falsely described as frozen by pip.
+
+Canonical Network, Same Observation Model
+-----------------------------------------
+
+To revisit the running example under uncertainty, the generator applies the
+same ``bootstrap_network()`` to the commuter fixture: four metro, three bus
+and four walk observations are sampled independently within their modes,
+with replacement and duplicate-presence collapse. All station replicas and
+three-minute identity transfers remain. It reruns independent within-mode
+betweenness, top-two selection, two-mode coverage and physical summation.
+
+.. include:: ../_build/evidence/commuter_uq.txt
+
+This estimates conditional selection variation under the declared
+edge-observation model. It is not travel-demand uncertainty and not a
+bootstrap of the weighted service-cost estimand. The raw arrays are in
+``commuter_replicates.json``. Resilience under a metro-capacity scenario
+was a different, explicitly deterministic calculation.
+
+Reproduction Boundary
 ---------------------
 
-A reproducible py3plex study should preserve:
-
-1. dependency versions,
-2. data snapshots or immutable references,
-3. query definitions and parameters,
-4. random seeds,
-5. execution metadata/provenance.
-
-Minimal Practice Pattern
-------------------------
-
-* pin package versions in environment files,
-* record py3plex version and Python version in outputs,
-* store query text/AST and parameter bindings,
-* store seeds for stochastic methods,
-* save result artifacts with timestamps and scenario labels.
-
-What Reproducibility Does Not Guarantee
----------------------------------------
-
-A replayable pipeline can still encode weak assumptions. Reproducibility supports auditability; it does not prove substantive validity.
-
-Common Failure Modes
---------------------
-
-* hidden notebook state,
-* unpinned dependencies,
-* overwritten intermediate files,
-* undocumented manual edits,
-* inconsistent data extraction windows.
-
-Mitigation
-----------
-
-* use scriptable pipelines over ad-hoc notebook-only workflows,
-* keep immutable raw inputs separate from derived data,
-* include an explicit run manifest with versions, seeds, and hashes.
-
-Concrete Run-Manifest Example
------------------------------
-
-.. code-block:: yaml
-
-    run_id: social_multiplex_2026_03_22_001
-    py3plex_version: 2.0.94
-    python_version: 3.12.3
-    git_commit: f2ffa0813a9c
-    dataset_checksum: sha256:2a0c...9f4b
-    query_ast_hash: 4f8a73c2b1d8e9aa
-    seed: 42
-    output_bundle: results/social_multiplex_2026_03_22_001.bundle.json.gz
-
-From DSL execution, preserve at minimum: query AST hash, bound parameters, layer scope, seed/randomness configuration, and network fingerprint fields (node/edge/layer counts).
-
-Link to Scientific Credibility
-------------------------------
-
-In multilayer analysis, representation and parameter choices are often contestable. Reproducibility makes those choices inspectable and debatable rather than opaque.
-Counterexample: two teams can reproduce the same flattened-ranking script bit-for-bit and still reach a substantively invalid conclusion if the chosen representation erased the layer semantics needed for the scientific question.
+Full graph hashes identify much more than node/edge/layer counts. They still
+cannot make a synthetic dataset empirical or a weak observation model
+credible. The artifact allows readers to inspect those choices directly,
+including where the book refuses a stronger interpretation.
