@@ -42,6 +42,10 @@ extensions = [
     'myst_parser',
 ]
 
+# sphinx-autodoc-typehints intentionally probes optional/guarded runtime
+# annotations. Its guarded-import warnings are advisory for this API docs build.
+suppress_warnings = ['sphinx_autodoc_typehints.guarded_import']
+
 autosummary_generate = True
 napoleon_use_ivar = True
 autodoc_type_aliases = {

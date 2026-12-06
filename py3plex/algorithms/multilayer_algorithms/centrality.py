@@ -28,7 +28,7 @@ Date: 2025
 """
 
 from collections import defaultdict
-from typing import TYPE_CHECKING, Any, Dict, Hashable, Iterable, List, Mapping, Optional, Sequence, Set, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, Generic, Hashable, Iterable, List, Mapping, Optional, Sequence, Set, Tuple, Union
 
 import networkx as nx
 import numpy as np
@@ -42,7 +42,10 @@ if TYPE_CHECKING:
     from typing_extensions import TypeIs
     from py3plex.core.multinet import multi_layer_network
 else:
-    multi_layer_network = Any
+    from py3plex.core.types import NodeId
+
+    class multi_layer_network(Generic[NodeId]):
+        pass
 
 
 NodeLayer = Tuple[Hashable, Hashable]
@@ -80,7 +83,7 @@ def _absolute_score(value: Score) -> Score:
 if TYPE_CHECKING:
     IndexGraph = nx.Graph[int, Dict[str, Score], Dict[str, Score]]
 else:
-    IndexGraph = nx.Graph
+    IndexGraph = Any
 
 # Import supra matrix function centralities
 from py3plex.algorithms.multilayer_algorithms.supra_matrix_function_centrality import (
