@@ -41,6 +41,8 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
     from typing_extensions import TypeIs
     from py3plex.core.multinet import multi_layer_network
+else:
+    multi_layer_network = Any
 
 
 NodeLayer = Tuple[Hashable, Hashable]

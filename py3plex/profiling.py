@@ -27,8 +27,19 @@ from typing import Any, Callable, Dict, Literal, Optional, TYPE_CHECKING, Type, 
 
 if TYPE_CHECKING:
     from typing_extensions import ParamSpec
-
     _Parameters = ParamSpec("_Parameters")
+else:
+    try:
+        from typing_extensions import ParamSpec
+    except ImportError:
+        try:
+            from typing import ParamSpec
+        except ImportError:
+            _Parameters = Any
+        else:
+            _Parameters = ParamSpec("_Parameters")
+    else:
+        _Parameters = ParamSpec("_Parameters")
 
 _Result = TypeVar("_Result")
 

@@ -51,6 +51,7 @@ docs = [
     "myst-parser>=3,<6",
     "sphinx-copybutton>=0.5,<1",
     "sphinx-autodoc-typehints>=2,<3.6",
+    "typing-extensions>=4.12",
 ]
 dev = [
     "pytest>=7.0,<9",

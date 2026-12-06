@@ -7,6 +7,8 @@ and includes metadata about the query execution.
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, Generic, Iterator, List, Optional, Set, TypeVar, Union, Tuple
 import json
+import numpy as np
+import pandas as pd
 
 if TYPE_CHECKING:
     from typing_extensions import TypeVar as TypeVarWithDefault
