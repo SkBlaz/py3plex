@@ -833,6 +833,10 @@ QueryResult Object
 
 The builder API returns a ``QueryResult`` object with rich export capabilities:
 
+``result.show()`` prints an item-and-attributes table without pandas. Node items
+are ``(id, layer)`` replicas. It displays all result items; use ``head()`` or
+``limit()`` on the builder before execution to restrict the rows.
+
 **Properties**::
 
     result.target    # 'nodes' or 'edges'
@@ -843,6 +847,9 @@ The builder API returns a ``QueryResult`` object with rich export capabilities:
     result.attributes  # Computed measure values
 
 **Export methods**::
+
+    # Display items and attributes as a text table
+    result.show()
 
     # Export to pandas DataFrame
     df = result.to_pandas()

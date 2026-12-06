@@ -609,6 +609,7 @@ item order, including uncertainty dictionaries. Missing entries in short lists
 remain missing (`None`). Subtraction does not modify either input result.
 
 **Export Methods**:
+- `show()` -> `None` (prints an item-and-attributes table without pandas; limit rows in the builder)
 - `to_pandas(expand_uncertainty=False, expand_explanations=False)` -> `pd.DataFrame`
 - `to_networkx()` -> `nx.Graph` or `nx.MultiGraph`
   Supplying the source network preserves its graph type, including `nx.DiGraph`

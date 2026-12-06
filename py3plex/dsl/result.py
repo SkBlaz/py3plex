@@ -461,6 +461,50 @@ class QueryResult:
         """Iterate over items."""
         return iter(self.items)
 
+    def show(self) -> None:
+        """Print the result items and their attributes as a text table.
+
+        Rows follow ``items`` order. Dictionary-backed attributes are looked
+        up by item; positional attributes are aligned with ``items``. Use
+        the builder's ``head()`` or ``limit()`` to restrict the result before
+        displaying it.
+        """
+        item_column = "item"
+        while item_column in self.attributes:
+            item_column = "_" + item_column
+        columns = [item_column, *self.attributes]
+        rows = []
+        for index, item in enumerate(self.items):
+            row = [str(item)]
+            for values in self.attributes.values():
+                if isinstance(values, dict):
+                    try:
+                        value = values.get(item)
+                    except TypeError:
+                        value = None
+                else:
+                    value = values[index] if index < len(values) else None
+                row.append(str(value))
+            rows.append(row)
+
+        widths = [
+            max(len(column), *(len(row[index]) for row in rows))
+            if rows else len(column)
+            for index, column in enumerate(columns)
+        ]
+        print(
+            "  ".join(
+                column.ljust(width) for column, width in zip(columns, widths)
+            ).rstrip()
+        )
+        print("  ".join("-" * width for width in widths))
+        for row in rows:
+            print(
+                "  ".join(
+                    value.ljust(width) for value, width in zip(row, widths)
+                ).rstrip()
+            )
+
     # QueryBuilder-only methods that users often call after `.execute(...)`.
     # Keep this list aligned with high-frequency user-facing QueryBuilder chain methods.
     # It intentionally focuses on common mistakes rather than mirroring every builder API.

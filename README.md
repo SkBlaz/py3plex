@@ -21,20 +21,26 @@ Or use `uv pip install py3plex` inside an activated virtual environment.
 
 ## Quickstart
 
-Load a built-in dataset and query node replicas with aggregate degree above five:
+Load a built-in dataset and find the mean degree centrality of node replicas
+with aggregate degree above five:
 
 ```python
 from py3plex.datasets import load_aarhus_cs
 from py3plex.dsl import Q
 
 network = load_aarhus_cs()
-result = (Q.nodes().where(degree__gt=5)
-          .compute("degree_centrality").execute(network))
-print(result)
-print(result.to_pandas()[["id", "layer", "degree_centrality"]].head())
+result = (
+    Q.nodes()
+    .where(degree__gt=5)
+    .compute("degree_centrality")
+    .summarize(mean_centrality="mean(degree_centrality)")
+    .execute(network)
+)
+result.show()
 ```
 
-Rows identify **node replicas** (`id`, `layer`), not distinct physical nodes.
+The mean is over **node replicas** (`id`, `layer`), not distinct physical nodes.
+`show()` displays the result without converting it to a DataFrame.
 Continue with the [10-Minute Tutorial](https://skblaz.github.io/py3plex/getting_started/tutorial_10min.html).
 
 <details>
