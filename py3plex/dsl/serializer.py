@@ -137,6 +137,8 @@ def _serialize_atom(atom: ConditionAtom) -> str:
         return _serialize_special(atom.special)
     elif atom.function:
         return _serialize_function(atom.function)
+    elif atom.group is not None:
+        return f"({_serialize_conditions(atom.group)})"
     return ""
 
 

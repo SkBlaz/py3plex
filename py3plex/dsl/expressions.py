@@ -21,7 +21,7 @@ Example:
     >>> q = Q.nodes().where(F.degree > 5, layer="social")
 """
 
-from typing import Union
+from typing import List, Union
 from .ast import ConditionExpr, ConditionAtom, Comparison, ParamRef
 
 
@@ -120,13 +120,27 @@ class BooleanExpression:
         if not isinstance(other, BooleanExpression):
             raise TypeError(f"Cannot combine BooleanExpression with {type(other)}")
         
-        # Handle negation by applying De Morgan's laws if needed
-        # For simplicity, we'll just combine the expressions
-        # Negation is handled during AST conversion
-        
-        # Combine atoms and ops
-        new_atoms = self._condition.atoms + other._condition.atoms
-        new_ops = self._condition.ops + ["AND"] + other._condition.ops
+        left_cond = self.to_condition_expr()
+        right_cond = other.to_condition_expr()
+
+        # Preserve parenthesized grouping when an operand contains OR, because
+        # AND binds tighter than OR in ConditionExpr evaluation.
+        if "OR" in left_cond.ops:
+            left_atoms = [ConditionAtom(group=left_cond)]
+            left_ops: List[str] = []
+        else:
+            left_atoms = list(left_cond.atoms)
+            left_ops = list(left_cond.ops)
+
+        if "OR" in right_cond.ops:
+            right_atoms = [ConditionAtom(group=right_cond)]
+            right_ops: List[str] = []
+        else:
+            right_atoms = list(right_cond.atoms)
+            right_ops = list(right_cond.ops)
+
+        new_atoms = left_atoms + right_atoms
+        new_ops = left_ops + ["AND"] + right_ops
         
         # Simplify ops list (remove empty trailing ops)
         while new_ops and new_ops[-1] == "":
@@ -140,9 +154,12 @@ class BooleanExpression:
         if not isinstance(other, BooleanExpression):
             raise TypeError(f"Cannot combine BooleanExpression with {type(other)}")
         
-        # Combine atoms and ops
-        new_atoms = self._condition.atoms + other._condition.atoms
-        new_ops = self._condition.ops + ["OR"] + other._condition.ops
+        left_cond = self.to_condition_expr()
+        right_cond = other.to_condition_expr()
+
+        # Combine atoms and ops (AND already binds tighter than OR)
+        new_atoms = list(left_cond.atoms) + list(right_cond.atoms)
+        new_ops = list(left_cond.ops) + ["OR"] + list(right_cond.ops)
         
         # Simplify ops list
         while new_ops and new_ops[-1] == "":

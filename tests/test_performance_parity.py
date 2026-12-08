@@ -149,11 +149,16 @@ def _reference_modularity(net, communities, gamma, omega):
         within = assigned[block.row] & (groups[block.row] == groups[block.col])
         score += block.data[within].sum()
         if mass > 0 and assigned.any():
-            degree = np.bincount(block.row, weights=block.data, minlength=len(rows))
+            out_degree = np.bincount(block.row, weights=block.data, minlength=len(rows))
             _, labels = np.unique(groups[assigned], return_inverse=True)
-            volumes = np.bincount(labels, weights=degree[assigned])
+            out_volumes = np.bincount(labels, weights=out_degree[assigned])
+            if getattr(net, "directed", False):
+                in_degree = np.bincount(block.col, weights=block.data, minlength=len(rows))
+                in_volumes = np.bincount(labels, weights=in_degree[assigned])
+            else:
+                in_volumes = out_volumes
             resolution = gamma.get(layer, 1.0) if isinstance(gamma, dict) else gamma
-            score -= resolution * np.dot(volumes, volumes) / mass
+            score -= resolution * np.dot(out_volumes, in_volumes) / mass
         for j, other in enumerate(layers):
             if i == j:
                 continue

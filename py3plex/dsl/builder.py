@@ -672,6 +672,28 @@ class QueryBuilder:
         # Import here to avoid circular dependency
         from .expressions import BooleanExpression
 
+        def _merge_where_and(existing: ConditionExpr, incoming: ConditionExpr) -> ConditionExpr:
+            if not incoming.atoms:
+                return existing
+            if not existing.atoms:
+                return incoming
+            if "OR" in existing.ops:
+                left_atoms = [ConditionAtom(group=existing)]
+                left_ops: List[str] = []
+            else:
+                left_atoms = list(existing.atoms)
+                left_ops = list(existing.ops)
+            if "OR" in incoming.ops:
+                right_atoms = [ConditionAtom(group=incoming)]
+                right_ops: List[str] = []
+            else:
+                right_atoms = list(incoming.atoms)
+                right_ops = list(incoming.ops)
+            return ConditionExpr(
+                atoms=left_atoms + right_atoms,
+                ops=left_ops + ["AND"] + right_ops,
+            )
+
         # Process expression arguments
         for arg in args:
             if isinstance(arg, BooleanExpression):
@@ -679,11 +701,7 @@ class QueryBuilder:
                 if self._select.where is None:
                     self._select.where = condition
                 else:
-                    # Merge conditions with AND
-                    self._select.where.atoms.extend(condition.atoms)
-                    if condition.atoms:  # Only add AND if there are atoms to add
-                        self._select.where.ops.append("AND")
-                    self._select.where.ops.extend(condition.ops)
+                    self._select.where = _merge_where_and(self._select.where, condition)
             else:
                 raise TypeError(
                     f"Positional arguments to where() must be BooleanExpression objects (from F), "
@@ -696,11 +714,7 @@ class QueryBuilder:
             if self._select.where is None:
                 self._select.where = condition
             else:
-                # Merge conditions with AND
-                self._select.where.atoms.extend(condition.atoms)
-                if condition.atoms:
-                    self._select.where.ops.append("AND")
-                self._select.where.ops.extend(condition.ops)
+                self._select.where = _merge_where_and(self._select.where, condition)
 
         return self
 

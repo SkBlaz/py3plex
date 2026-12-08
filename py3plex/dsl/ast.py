@@ -177,17 +177,19 @@ class SpecialPredicate:
 class ConditionAtom:
     """A single atomic condition.
 
-    Exactly one of comparison, function, or special should be non-None.
+    Exactly one of comparison, function, special, or group should be non-None.
 
     Attributes:
         comparison: Simple comparison (e.g., degree > 5)
         function: Function call (e.g., reachable_from("Alice"))
         special: Special predicate (e.g., intralayer)
+        group: Nested parenthesized ConditionExpr (e.g., (A OR B) AND C)
     """
 
     comparison: Optional[Comparison] = None
     function: Optional[FunctionCall] = None
     special: Optional[SpecialPredicate] = None
+    group: Optional["ConditionExpr"] = None
 
     @property
     def is_comparison(self) -> bool:
@@ -200,6 +202,10 @@ class ConditionAtom:
     @property
     def is_special(self) -> bool:
         return self.special is not None
+
+    @property
+    def is_group(self) -> bool:
+        return self.group is not None
 
 
 @dataclass
@@ -1662,6 +1668,8 @@ def _canonicalize_condition_atom(atom: ConditionAtom) -> ConditionAtom:
         return ConditionAtom(function=atom.function)
     if atom.special:
         return ConditionAtom(special=atom.special)
+    if atom.group is not None:
+        return ConditionAtom(group=_canonicalize_condition_expr(atom.group))
     return atom
 
 
