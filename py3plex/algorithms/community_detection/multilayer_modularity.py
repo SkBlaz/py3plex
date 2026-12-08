@@ -109,11 +109,16 @@ def multilayer_modularity(
         within = assigned[block.row] & (groups[block.row] == groups[block.col])
         score += block.data[within].sum()
         if mass > 0 and assigned.any():
-            degree = np.bincount(block.row, weights=block.data, minlength=len(rows))
+            out_degree = np.bincount(block.row, weights=block.data, minlength=len(rows))
             _, labels = np.unique(groups[assigned], return_inverse=True)
-            volumes = np.bincount(labels, weights=degree[assigned])
+            out_volumes = np.bincount(labels, weights=out_degree[assigned])
+            if getattr(network, "directed", False):
+                in_degree = np.bincount(block.col, weights=block.data, minlength=len(rows))
+                in_volumes = np.bincount(labels, weights=in_degree[assigned])
+            else:
+                in_volumes = out_volumes
             resolution = gamma.get(layer, 1.0) if isinstance(gamma, dict) else gamma
-            score -= resolution * np.dot(volumes, volumes) / mass
+            score -= resolution * np.dot(out_volumes, in_volumes) / mass
 
         for j, other in enumerate(layers):
             if i == j:
@@ -197,11 +202,17 @@ def build_supra_modularity_matrix(
         # Extract layer adjacency
         layer_adj = supra_matrix[np.ix_(layer_indices, layer_indices)]
         layer_weight: float = np.sum(layer_adj)
-        degrees = np.sum(layer_adj, axis=1)
+        out_degrees = np.sum(layer_adj, axis=1)
+        in_degrees = (
+            np.sum(layer_adj, axis=0)
+            if getattr(network, "directed", False)
+            else out_degrees
+        )
 
         layer_stats[layer] = {
             "weight": layer_weight,
-            "degrees": degrees,
+            "out_degrees": out_degrees,
+            "in_degrees": in_degrees,
             "indices": layer_indices,
             "nodes": [nl for i, nl in layer_nodes],
         }
@@ -210,7 +221,8 @@ def build_supra_modularity_matrix(
     for layer in layers:
         stats = layer_stats[layer]
         indices = stats["indices"]
-        degrees = stats["degrees"]
+        out_degrees = stats["out_degrees"]
+        in_degrees = stats["in_degrees"]
         layer_weight = stats["weight"]
         gamma_layer = gamma_dict.get(layer, 1.0)
 
@@ -223,7 +235,7 @@ def build_supra_modularity_matrix(
                 # A_ij - gamma * P_ij
                 A_ij = supra_matrix[idx_i, idx_j]
                 if layer_weight > 0:
-                    P_ij = (degrees[i] * degrees[j]) / layer_weight
+                    P_ij = (out_degrees[i] * in_degrees[j]) / layer_weight
                 else:
                     P_ij = 0.0
 

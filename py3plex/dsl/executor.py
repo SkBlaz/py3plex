@@ -4489,6 +4489,8 @@ def _evaluate_atom(
         return _evaluate_comparison(item, atom.comparison, network, G, params)
     elif atom.special:
         return _evaluate_special(item, atom.special, network, G)
+    elif atom.group is not None:
+        return _evaluate_conditions(item, atom.group, network, G, params)
     elif atom.function:
         # Function calls would need more complex handling
         return True

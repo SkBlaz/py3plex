@@ -231,10 +231,33 @@ def _swap_directed_edges(graph, num_swaps, seed, preserve_coupling):
     completed = 0
     if num_swaps < 0:
         raise ValueError("num_swaps must be non-negative")
+
+    if preserve_coupling:
+        # Preserve layer-pair membership so multiplex intralayer arcs never become interlayer arcs
+        buckets = {}
+        for idx, (u, v, _) in enumerate(arcs):
+            u_layer = u[1] if isinstance(u, tuple) and len(u) >= 2 else None
+            v_layer = v[1] if isinstance(v, tuple) and len(v) >= 2 else None
+            buckets.setdefault((u_layer, v_layer), []).append(idx)
+        swappable_buckets = [idxs for idxs in buckets.values() if len(idxs) >= 2]
+        swappable_pairs = [
+            (bucket, idx) for bucket in swappable_buckets for idx in bucket
+        ]
+    else:
+        swappable_pairs = None
+
     for _ in range(num_swaps * 10):
         if completed == num_swaps or len(arcs) < 2:
             break
-        first, second = rng.sample(range(len(arcs)), 2)
+        if preserve_coupling:
+            if not swappable_pairs:
+                break
+            bucket, first = rng.choice(swappable_pairs)
+            second = rng.choice(bucket)
+            if second == first:
+                continue
+        else:
+            first, second = rng.sample(range(len(arcs)), 2)
         u, v, key1 = arcs[first]
         x, y, key2 = arcs[second]
         if u == x or v == y or u == y or x == v:

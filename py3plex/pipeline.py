@@ -244,9 +244,7 @@ class LoadStep(PipelineStep):
         network = multinet.multi_layer_network(directed=self.directed)
         
         if self.input_type == 'graphml':
-            G = nx.read_graphml(self.path)
-            network.core_network = G
-            network.directed = G.is_directed()
+            network.load_network(str(self.path), input_type='graphml')
         elif self.input_type == 'gpickle':
             network.load_network(self.path, input_type='gpickle')
         else:

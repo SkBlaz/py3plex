@@ -1999,7 +1999,12 @@ class multi_layer_network(Generic[NodeId]):
             if u_layer != v_layer:
                 continue
 
-            edge_key = (u_id, v_id)
+            if self.directed:
+                edge_key = (u_id, v_id)
+            elif (v_id, u_id) in edge_data:
+                edge_key = (v_id, u_id)
+            else:
+                edge_key = (u_id, v_id)
 
             # Store attributes from first occurrence
             if edge_data[edge_key]['attrs'] is None:
@@ -2576,7 +2581,7 @@ class multi_layer_network(Generic[NodeId]):
         """
 
         layer_object = defaultdict(list)
-        edge_object = {}
+        edge_values: Dict[Tuple[Any, Any], List[float]] = defaultdict(list)
 
         for node in self.get_nodes():
             layer_object[node[1]].append(node)
@@ -2590,14 +2595,23 @@ class multi_layer_network(Generic[NodeId]):
             else:
                 connectivity = 1
 
-            for edge in layer_network.get_edges():
-                edge_new = (edge[0][0], edge[1][0])  # keep just the nids.
-                if edge_new not in edge_object:
-
-                    edge_object[edge_new] = 1 / connectivity
-
+            for edge in layer_network.get_edges(data=True):
+                u_id, v_id = edge[0][0], edge[1][0]  # keep just the nids.
+                if self.directed:
+                    edge_new = (u_id, v_id)
+                elif (v_id, u_id) in edge_values:
+                    edge_new = (v_id, u_id)
                 else:
-                    edge_object[edge_new] += 1 / connectivity
+                    edge_new = (u_id, v_id)
+
+                if metric == "count":
+                    value = 1.0 / connectivity
+                else:
+                    edge_attrs = edge[2] if len(edge) > 2 and isinstance(edge[2], dict) else {}
+                    raw_weight = edge_attrs.get("weight", 1.0)
+                    value = float(raw_weight) / connectivity
+
+                edge_values[edge_new].append(value)
 
         if self.directed:
             outgraph = nx.DiGraph()
@@ -2605,8 +2619,16 @@ class multi_layer_network(Generic[NodeId]):
         else:
             outgraph = nx.Graph()
 
-        for k, v in edge_object.items():
-            outgraph.add_edge(k[0], k[1], weight=v)
+        for k, vals in edge_values.items():
+            if metric in {"count", "sum"}:
+                agg_weight = float(sum(vals))
+            elif metric == "mean":
+                agg_weight = float(np.mean(vals))
+            elif metric == "max":
+                agg_weight = float(max(vals))
+            else:
+                raise ValueError(f"Unsupported aggregation metric: {metric!r}")
+            outgraph.add_edge(k[0], k[1], weight=agg_weight)
         return outgraph
 
     def remove_layer_edges(self):

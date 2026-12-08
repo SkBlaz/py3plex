@@ -25,7 +25,7 @@ def test_sparse_score_matches_pairwise_definition(directed):
             equal = nodes[i] in communities and communities[nodes[i]] == communities.get(nodes[j])
             if layer == other:
                 total += matrix[i, j]
-                expected = (matrix[i, layer_nodes].sum() * matrix[j, layer_nodes].sum() / mass
+                expected = (matrix[i, layer_nodes].sum() * matrix[layer_nodes, j].sum() / mass
                             if mass else 0)
                 score += equal * (matrix[i, j] - gamma.get(layer, 1) * expected)
             elif u == v:

@@ -38,6 +38,7 @@ provenance warnings list.
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -315,31 +316,50 @@ def match_fastpath(select_stmt: Any) -> Optional[FastPlan]:
                 allowed_layer_pairs_dst = str(right)
                 continue
 
+            def _update_degree_bounds(
+                cur_min: Optional[int],
+                cur_max: Optional[int],
+                op_str: str,
+                num_val: float,
+            ) -> Optional[Tuple[Optional[int], Optional[int]]]:
+                if not math.isfinite(num_val):
+                    return None
+                if op_str in _LOWER_OPS:
+                    eff_min = (
+                        math.ceil(num_val)
+                        if op_str in {">=", "ge", "gte"}
+                        else math.floor(num_val) + 1
+                    )
+                    new_min = max(cur_min, eff_min) if cur_min is not None else eff_min
+                    return new_min, cur_max
+                if op_str in _UPPER_OPS:
+                    eff_max = (
+                        math.floor(num_val)
+                        if op_str in {"<=", "le", "lte"}
+                        else math.ceil(num_val) - 1
+                    )
+                    new_max = min(cur_max, eff_max) if cur_max is not None else eff_max
+                    return cur_min, new_max
+                if op_str in _EQ_OPS:
+                    if num_val != math.trunc(num_val):
+                        # Non-integer equality for integer degrees is impossible
+                        return (1, 0)
+                    iv = int(num_val)
+                    new_min = max(cur_min, iv) if cur_min is not None else iv
+                    new_max = min(cur_max, iv) if cur_max is not None else iv
+                    return new_min, new_max
+                return None
+
             # -- node degree ---
             if target == "nodes" and left in _NODE_DEGREE_FIELDS:
                 try:
                     val = _coerce_to_int_or_num(right)
                 except ValueError:
                     return None
-                if op in _LOWER_OPS:
-                    effective_min = val if op in {">=", "ge", "gte"} else val + 1
-                    node_degree_min = (
-                        max(node_degree_min, effective_min)
-                        if node_degree_min is not None
-                        else effective_min
-                    )
-                elif op in _UPPER_OPS:
-                    effective_max = val if op in {"<=", "le", "lte"} else val - 1
-                    node_degree_max = (
-                        min(node_degree_max, effective_max)
-                        if node_degree_max is not None
-                        else effective_max
-                    )
-                elif op in _EQ_OPS:
-                    node_degree_min = val
-                    node_degree_max = val
-                else:
+                updated = _update_degree_bounds(node_degree_min, node_degree_max, op, val)
+                if updated is None:
                     return None
+                node_degree_min, node_degree_max = updated
                 continue
 
             # -- src_degree / dst_degree ---
@@ -348,17 +368,10 @@ def match_fastpath(select_stmt: Any) -> Optional[FastPlan]:
                     val = _coerce_to_int_or_num(right)
                 except ValueError:
                     return None
-                if op in _LOWER_OPS:
-                    eff = val if op in {">=", "ge", "gte"} else val + 1
-                    src_degree_min = max(src_degree_min, eff) if src_degree_min is not None else eff
-                elif op in _UPPER_OPS:
-                    eff = val if op in {"<=", "le", "lte"} else val - 1
-                    src_degree_max = min(src_degree_max, eff) if src_degree_max is not None else eff
-                elif op in _EQ_OPS:
-                    src_degree_min = val
-                    src_degree_max = val
-                else:
+                updated = _update_degree_bounds(src_degree_min, src_degree_max, op, val)
+                if updated is None:
                     return None
+                src_degree_min, src_degree_max = updated
                 continue
 
             if target == "edges" and left in _DST_DEGREE_FIELDS:
@@ -366,17 +379,10 @@ def match_fastpath(select_stmt: Any) -> Optional[FastPlan]:
                     val = _coerce_to_int_or_num(right)
                 except ValueError:
                     return None
-                if op in _LOWER_OPS:
-                    eff = val if op in {">=", "ge", "gte"} else val + 1
-                    dst_degree_min = max(dst_degree_min, eff) if dst_degree_min is not None else eff
-                elif op in _UPPER_OPS:
-                    eff = val if op in {"<=", "le", "lte"} else val - 1
-                    dst_degree_max = min(dst_degree_max, eff) if dst_degree_max is not None else eff
-                elif op in _EQ_OPS:
-                    dst_degree_min = val
-                    dst_degree_max = val
-                else:
+                updated = _update_degree_bounds(dst_degree_min, dst_degree_max, op, val)
+                if updated is None:
                     return None
+                dst_degree_min, dst_degree_max = updated
                 continue
 
             # Any other predicate → not eligible

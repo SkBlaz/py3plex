@@ -142,32 +142,39 @@ def multilayer_label_propagation_supra(
     labels = np.arange(n_replicas, dtype=np.int32)
     
     # Build intralayer adjacency lists
-    # For each replica, store list of neighbor replica indices
+    # For each replica, store list of neighbor replica indices from which it receives labels
     intralayer_neighbors = [[] for _ in range(n_replicas)]
-    
+    is_directed = bool(getattr(network, "directed", False))
+
     for edge_data in network.get_edges(data=True):
         source, target = edge_data[0], edge_data[1]
-        if len(edge_data) >= 3 and isinstance(edge_data[2], dict):
-            data = edge_data[2]
-            source_layer = data.get("source_type", layers[0])
-            target_layer = data.get("target_type", layers[0])
+        if isinstance(source, tuple) and len(source) == 2:
+            source_replica = source
+            source_layer = source[1]
         else:
-            # Assume same layer
-            source_layer = target_layer = layers[0]
-        
+            data = edge_data[2] if len(edge_data) >= 3 and isinstance(edge_data[2], dict) else {}
+            source_layer = data.get("source_type", layers[0])
+            source_replica = (source, source_layer)
+
+        if isinstance(target, tuple) and len(target) == 2:
+            target_replica = target
+            target_layer = target[1]
+        else:
+            data = edge_data[2] if len(edge_data) >= 3 and isinstance(edge_data[2], dict) else {}
+            target_layer = data.get("target_type", layers[0])
+            target_replica = (target, target_layer)
+
         # Add intralayer edge (if same layer)
         if source_layer == target_layer:
-            source_replica = (source, source_layer)
-            target_replica = (target, target_layer)
-            
             if source_replica in replica_to_idx and target_replica in replica_to_idx:
                 src_idx = replica_to_idx[source_replica]
                 tgt_idx = replica_to_idx[target_replica]
-                
-                if tgt_idx not in intralayer_neighbors[src_idx]:
-                    intralayer_neighbors[src_idx].append(tgt_idx)
+
+                # In directed graphs, labels propagate along edge direction (source -> target)
                 if src_idx not in intralayer_neighbors[tgt_idx]:
                     intralayer_neighbors[tgt_idx].append(src_idx)
+                if not is_directed and tgt_idx not in intralayer_neighbors[src_idx]:
+                    intralayer_neighbors[src_idx].append(tgt_idx)
     
     # Build interlayer connections (replicas of same node across layers)
     # Map node -> list of replica indices
@@ -384,27 +391,35 @@ def multiplex_label_propagation_consensus(
         layer_neighbors[layer][i] = []
     
     # Build intralayer adjacency
+    is_directed = bool(getattr(network, "directed", False))
     for edge_data in network.get_edges(data=True):
         source, target = edge_data[0], edge_data[1]
-        if len(edge_data) >= 3 and isinstance(edge_data[2], dict):
-            data = edge_data[2]
-            source_layer = data.get("source_type", layers[0])
-            target_layer = data.get("target_type", layers[0])
+        if isinstance(source, tuple) and len(source) == 2:
+            source_replica = source
+            source_layer = source[1]
         else:
-            source_layer = target_layer = layers[0]
-        
-        if source_layer == target_layer:
+            data = edge_data[2] if len(edge_data) >= 3 and isinstance(edge_data[2], dict) else {}
+            source_layer = data.get("source_type", layers[0])
             source_replica = (source, source_layer)
+
+        if isinstance(target, tuple) and len(target) == 2:
+            target_replica = target
+            target_layer = target[1]
+        else:
+            data = edge_data[2] if len(edge_data) >= 3 and isinstance(edge_data[2], dict) else {}
+            target_layer = data.get("target_type", layers[0])
             target_replica = (target, target_layer)
-            
+
+        if source_layer == target_layer:
             if source_replica in replica_to_idx and target_replica in replica_to_idx:
                 src_idx = replica_to_idx[source_replica]
                 tgt_idx = replica_to_idx[target_replica]
-                
-                if tgt_idx not in layer_neighbors[source_layer][src_idx]:
-                    layer_neighbors[source_layer][src_idx].append(tgt_idx)
+
+                # In directed graphs, labels propagate along edge direction (source -> target)
                 if src_idx not in layer_neighbors[target_layer][tgt_idx]:
                     layer_neighbors[target_layer][tgt_idx].append(src_idx)
+                if not is_directed and tgt_idx not in layer_neighbors[source_layer][src_idx]:
+                    layer_neighbors[source_layer][src_idx].append(tgt_idx)
     
     # Map node -> list of replica indices
     node_to_replicas = {}

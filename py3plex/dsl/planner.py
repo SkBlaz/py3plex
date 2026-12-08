@@ -477,6 +477,8 @@ class QueryPlanner:
             for atom in where.atoms:
                 if hasattr(atom, 'comparison') and atom.comparison:
                     fields.add(atom.comparison.left)
+                elif hasattr(atom, 'group') and atom.group is not None:
+                    fields.update(self._extract_field_references(atom.group))
         
         return fields
     

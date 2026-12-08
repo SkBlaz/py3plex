@@ -246,9 +246,7 @@ class WorkflowRunner:
         file_path = Path(path)
 
         if file_path.suffix in [".graphml"]:
-            G = nx.read_graphml(str(path))
-            network.core_network = G
-            network.directed = G.is_directed()
+            network.load_network(str(path), input_type="graphml")
         elif file_path.suffix == ".gpickle":
             network.load_network(path, input_type="gpickle")
         else:
