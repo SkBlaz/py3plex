@@ -423,6 +423,8 @@ class SupraSpectralEmbedding(BaseMultiLayerEmbedding):
                 lap,
                 k=k,
                 which=self.which,
+                v0=(np.random.default_rng(self.config.seed).standard_normal(n)
+                    if self.config.seed is not None else None),
                 tol=self.tol,
                 maxiter=self.maxiter,
             )

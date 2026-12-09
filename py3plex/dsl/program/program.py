@@ -953,7 +953,7 @@ def _merge_asts(ast1: Query, ast2: Query) -> Query:
         default = SelectStmt(target=select.target)
         actual_fields = json.loads(ast_to_json(Query(explain=False, select=select), canonical=False))["select"]
         default_fields = json.loads(ast_to_json(Query(explain=False, select=default), canonical=False))["select"]
-        unsupported = [name for name in declared - allowed if actual_fields[name] != default_fields[name]]
+        unsupported = [name for name in declared - allowed if actual_fields.get(name) != default_fields.get(name)]
         unsupported.extend(set(vars(select)) - declared)
         if unsupported:
             raise TypeCheckError(

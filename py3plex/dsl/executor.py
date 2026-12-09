@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import operator
 import random
 import time
 from functools import partial
@@ -2358,6 +2359,53 @@ def _reduce_replicate_results(
     return result
 
 
+def _execute_algebra(network, select, params, progress):
+    """Evaluate the two saved selections and combine them before outer clauses."""
+    from .algebra import ConflictResolution, IdentityStrategy
+
+    metadata = select.metadata
+    operands = []
+    edge_rows = {}
+    for operand in metadata["algebra_operands"]:
+        result = execute_ast(network, Query(explain=False, select=operand), params, progress)
+        if not isinstance(result, QueryResult):
+            raise DslExecutionError("Query algebra operands must return query results")
+        if select.target == Target.EDGES:
+            # Edge rows may contain unhashable data. Combine by replica
+            # endpoints and return the original representative row afterwards.
+            keys = []
+            for edge in result.items:
+                (u, src_layer), (v, dst_layer) = edge[:2]
+                key = (u, v, src_layer, dst_layer)
+                edge_rows.setdefault(key, edge)
+                keys.append(key)
+            result = QueryResult(
+                result.target, keys,
+                {name: {key: values[_get_edge_key(edge_rows[key])] for key in keys
+                        if _get_edge_key(edge_rows[key]) in values}
+                 if isinstance(values, dict) else dict(zip(keys, values))
+                 for name, values in result.attributes.items()},
+                computed_metrics=result.computed_metrics,
+            )
+        result.meta["identity_strategy"] = IdentityStrategy(
+            metadata.get("identity_strategy", IdentityStrategy.BY_REPLICA)
+        )
+        result.meta["conflict_resolution"] = ConflictResolution(
+            metadata.get("conflict_resolution", ConflictResolution.ERROR)
+        )
+        operands.append(result)
+    operations = {"union": operator.or_, "intersection": operator.and_,
+                  "difference": operator.sub, "symmetric_difference": operator.xor}
+    combined = operations[metadata["algebra_op"]["operation"]](*operands)
+    if select.target == Target.EDGES:
+        combined.items = [edge_rows[key] for key in combined.items]
+        combined.attributes = {
+            name: {_get_edge_key(edge_rows[key]): value for key, value in values.items()}
+            for name, values in combined.attributes.items()
+        }
+    return combined
+
+
 def _execute_select(
     network: QueryableNetwork[NodeId],
     select: SelectStmt,
@@ -2515,8 +2563,11 @@ def _execute_select(
     from py3plex import config as _cfg
     _selection_fast_path_used = False
     _selection_fast_path_plan_summary = None
+    composed = None
+    if select.metadata.get("is_algebra_composition"):
+        composed = _execute_algebra(network, select, params, progress)
 
-    if getattr(_cfg, "DSL_FAST_PATH_ENABLED", False):
+    if composed is None and getattr(_cfg, "DSL_FAST_PATH_ENABLED", False):
         try:
             from .fastpath import match_fastpath, build_fast_index, fast_select_nodes, fast_select_edges
             _fp_plan = match_fastpath(select)
@@ -2587,7 +2638,9 @@ def _execute_select(
         stage_start = time.monotonic()
         if progress:
             logger.info(f"Step 3.1: Getting initial {select.target.value}")
-        if select.target == Target.NODES:
+        if composed is not None:
+            items = composed.items
+        elif select.target == Target.NODES:
             items = list(network.get_nodes())
         else:
             # Get edges with data to access attributes like weight
@@ -2702,7 +2755,7 @@ def _execute_select(
 
     # Step 4: Compute measures
     stage_start = time.monotonic()
-    attributes: AttributeTable = {}
+    attributes: AttributeTable = composed.attributes if composed is not None else {}
     if select.select_cols or select.rename_map:
         _add_intrinsic_node_attributes(attributes, items, select.target)
 
@@ -2974,6 +3027,9 @@ def _execute_select(
             f"Step 3.7: Creating QueryResult with {len(items)} {select.target.value}"
         )
     meta_dict = {"dsl_version": "2.0"}
+    if composed is not None:
+        meta_dict.update(composed.meta)
+        meta_dict["algebra_op"] = select.metadata["algebra_op"]
     if grouping_metadata is not None:
         meta_dict["grouping"] = grouping_metadata
 

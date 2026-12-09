@@ -360,41 +360,26 @@ def test_hash_independent_of_python_dict_ordering(query_builder):
 @given(network=small_multilayer_network())
 def test_composition_associativity(network):
     """Property: Program composition is associative where type-compatible."""
-    # Create simple programs
     p1 = Q.nodes().to_program()
     p2 = Q.nodes().compute("degree").to_program()
-    
-    try:
-        # Try to compose
-        composed = compose(p1, p2)
-        
-        # Should be able to execute
-        result = composed.execute(network)
-        assert result is not None
-    except Exception:
-        # Type incompatibility is ok
-        assume(False)
+    p3 = Q.nodes().compute("degree_centrality").to_program()
+    left = compose(compose(p1, p2), p3).execute(network)
+    right = compose(p1, compose(p2, p3)).execute(network)
+    assert left.items == right.items
+    assert left.attributes == right.attributes
 
 
 @pytest.mark.property
 @settings(deadline=None, max_examples=15, suppress_health_check=[HealthCheck.filter_too_much])
-@given(network=small_multilayer_network())
-def test_composed_program_hash_stable(network):
+@given(measure=st.sampled_from(["degree", "clustering", "pagerank"]))
+def test_composed_program_hash_stable(measure):
     """Property: Composed program has stable hash."""
     p1 = Q.nodes().to_program()
-    p2 = Q.nodes().compute("degree").to_program()
-    
-    try:
-        composed = compose(p1, p2)
-        
-        # Hash should be stable
-        hash1 = composed.hash()
-        hash2 = composed.hash()
-        
-        assert hash1 == hash2
-        assert len(hash1) == 64
-    except Exception:
-        assume(False)
+    p2 = Q.nodes().compute(measure).to_program()
+    hash1 = compose(p1, p2).hash()
+    hash2 = compose(p1, p2).hash()
+    assert hash1 == hash2
+    assert len(hash1) == 64
 
 
 # ============================================================================

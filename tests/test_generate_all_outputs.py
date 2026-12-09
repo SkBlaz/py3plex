@@ -1,6 +1,7 @@
 import builtins
 import importlib.util
 import io
+import logging
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -27,8 +28,13 @@ def loaded_generator(monkeypatch, tmp_path):
     module = importlib.util.module_from_spec(spec)
     stdout_buffer = io.StringIO()
     stderr_buffer = io.StringIO()
-    with redirect_stdout(stdout_buffer), redirect_stderr(stderr_buffer):
-        spec.loader.exec_module(module)
+    logger = logging.getLogger("py3plex")
+    previous_level = logger.level
+    try:
+        with redirect_stdout(stdout_buffer), redirect_stderr(stderr_buffer):
+            spec.loader.exec_module(module)
+    finally:
+        logger.setLevel(previous_level)
 
     return module, target_file, stdout_buffer.getvalue()
 

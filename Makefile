@@ -80,7 +80,7 @@ setup: ## Create virtual environment and install dependencies
 	@printf "$(COLOR_GREEN) Installing dependencies...$(COLOR_RESET)\n"
 	@if [ -f "pyproject.toml" ]; then \
 		if [ -n "$(UV_AVAILABLE)" ]; then \
-			$(UV) pip install -e . || \
+			$(UV) pip install --python "$(VENV_PYTHON)" -e . || \
 				(printf "$(COLOR_RED) Failed to install dependencies$(COLOR_RESET)\n" && exit 1); \
 		else \
 			$(VENV_PIP) install --upgrade --timeout 120 --retries 5 pip setuptools wheel || true; \
@@ -107,9 +107,9 @@ dev-install: ## Install package in editable mode with dev dependencies
 	fi
 	@printf "$(COLOR_GREEN) Installing package with dev dependencies...$(COLOR_RESET)\n"
 	@if [ -n "$(UV_AVAILABLE)" ]; then \
-		$(UV) pip install -e ".[dev]"; \
+		$(UV) pip install --python "$(VENV_PYTHON)" -e ".[dev,tests]"; \
 	else \
-		$(VENV_PIP) install --timeout 120 --retries 5 -e ".[dev]"; \
+		$(VENV_PIP) install --timeout 120 --retries 5 -e ".[dev,tests]"; \
 	fi
 	@printf "$(COLOR_BOLD)$(COLOR_GREEN) Development installation complete!$(COLOR_RESET)\n"
 
@@ -154,12 +154,12 @@ lint: ## Run ruff, isort --check-only, black --check, and mypy
 # ─────────────────────────────────────────────────────────────────────────────
 test: ## Run pytest with coverage reporting
 	@printf "$(COLOR_BOLD)$(COLOR_BLUE)▶ Running tests with coverage...$(COLOR_RESET)\n"
-	@if [ ! -d "$(VENV)" ] && ! command -v pytest > /dev/null 2>&1; then \
-		printf "$(COLOR_RED) Neither virtual environment nor global tools found. Run 'make setup' first.$(COLOR_RESET)\n"; \
+	@if [ ! -x "$(VENV_BIN)/pytest" ]; then \
+		printf "$(COLOR_RED) Test environment missing. Run 'make setup' and 'make dev-install' first.$(COLOR_RESET)\n"; \
 		exit 1; \
 	fi
 	@printf "$(COLOR_GREEN) Running pytest...$(COLOR_RESET)\n"
-	@$(PYTEST) tests/ -v --cov=$(PACKAGE) --cov-report=html --cov-report=term-missing || true
+	@PATH="$(abspath $(VENV_BIN)):$$PATH" MPLBACKEND=Agg "$(VENV_PYTHON)" -m pytest tests/ -v --cov=$(PACKAGE) --cov-report=html --cov-report=term-missing
 	@printf "$(COLOR_BOLD)$(COLOR_GREEN) Tests complete! Coverage report saved to htmlcov/index.html$(COLOR_RESET)\n"
 
 coverage: ## Open HTML coverage report in browser

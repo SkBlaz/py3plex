@@ -23,7 +23,20 @@ import numpy as np
 from py3plex.core import multinet
 from py3plex.dynamics import D, SIS, SIR
 from py3plex.dynamics.errors import DynamicsError
+from py3plex.errors import find_similar
 from py3plex.exceptions import Py3plexException
+
+
+class _InvalidOptionError(Py3plexException, ValueError):
+    """Invalid robustness option, with suggestions for valid values."""
+
+    def __init__(self, name: str, value: str, choices: list[str]) -> None:
+        options = ", ".join(choices)
+        super().__init__(
+            f"{name} must be one of: {options}; got {value!r}",
+            suggestions=[f"Choose a {name} from: {options}"],
+            did_you_mean=find_similar(value, choices) if isinstance(value, str) else None,
+        )
 
 
 def robustness_centrality(
@@ -95,7 +108,7 @@ def robustness_centrality(
     """
     # Validate inputs
     if target not in ("node", "layer"):
-        raise ValueError("target must be one of: node, layer")
+        raise _InvalidOptionError("target", target, ["node", "layer"])
     
     valid_metrics = [
         "giant_component",
@@ -104,7 +117,7 @@ def robustness_centrality(
         "sir_final_size",
     ]
     if metric not in valid_metrics:
-        raise ValueError(f"metric must be one of: {', '.join(valid_metrics)}")
+        raise _InvalidOptionError("metric", metric, valid_metrics)
 
     # py3plex.core.multinet.multi_layer_network may keep `core_network=None` until
     # something is added. In that case the graph is effectively empty, and any

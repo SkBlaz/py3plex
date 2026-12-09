@@ -1043,6 +1043,9 @@ def _compute_measure(network: Any, measure: str, nodes: Optional[List] = None, a
         raise DSLExecutionError("Network has no core_network to compute measures on")
     
     G = network.core_network
+    if measure == "degree":
+        # WHERE degree and COMPUTE degree refer to the same replica degree.
+        return dict(G.degree(nodes))
     
     # Create subgraph if nodes are specified
     if nodes is not None:
@@ -1091,7 +1094,6 @@ def _compute_measure(network: Any, measure: str, nodes: Optional[List] = None, a
     
     # Map measure names to NetworkX functions
     measure_map = {
-        'degree': lambda g: dict(g.degree()),
         'degree_centrality': nx.degree_centrality,
         'betweenness_centrality': nx.betweenness_centrality,
         'closeness_centrality': nx.closeness_centrality,

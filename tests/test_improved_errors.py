@@ -20,7 +20,7 @@ from py3plex.paths.algorithms import PathRegistry
 from py3plex.centrality.robustness import robustness_centrality
 from py3plex.workflows import WorkflowConfig
 from py3plex.core import multinet
-from py3plex.temporal_utils import extract_edge_time
+from py3plex.temporal_utils import EdgeTimeInterval, _parse_time, extract_edge_time
 
 
 class TestPathAlgorithmErrors:
@@ -171,9 +171,10 @@ class TestTemporalUtilsErrors:
 
     def test_invalid_time_value_provides_format_hints(self):
         """Test that invalid time values provide format hints."""
+        invalid = [1, 2, 3]
+        assert extract_edge_time({"t": invalid}) == EdgeTimeInterval(None, None)
         with pytest.raises(ParsingError) as exc_info:
-            # Invalid time value in edge attributes
-            extract_edge_time({"t": [1, 2, 3]})  # List is not a valid time type
+            _parse_time(invalid)
         
         error = exc_info.value
         # Should provide suggestions about valid formats

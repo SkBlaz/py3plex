@@ -320,11 +320,12 @@ def louvain_multilayer(
     for idx, (node, _) in enumerate(replicas):
         by_node[node].append(idx)
 
-    # B has a directed observed term but uses row degrees for both factors
-    # of the null model. A move changes both incident rows and columns.
+    # A move changes both incident rows and columns.
     incident = [defaultdict(float) for _ in replicas]
     neighbors = [set() for _ in replicas]
     degree = np.zeros(len(replicas))
+    directed = getattr(network, "directed", False)
+    in_degree = np.zeros(len(replicas)) if directed else None
     mass = np.zeros(len(layers))
     entries = matrix.tocoo()
     for u, v, value in zip(entries.row, entries.col, entries.data):
@@ -332,6 +333,8 @@ def louvain_multilayer(
             neighbors[u].add(replicas[v])
         if labels[u] == labels[v]:
             degree[u] += value
+            if directed:
+                in_degree[v] += value
             mass[labels[u]] += value
             if u != v:
                 incident[u][v] += value
@@ -352,8 +355,11 @@ def louvain_multilayer(
 
     assignment = list(range(len(replicas)))
     volumes = [defaultdict(float) for _ in layers]
+    in_volumes = [defaultdict(float) for _ in layers] if directed else None
     for u, community in enumerate(assignment):
         volumes[labels[u]][community] = degree[u]
+        if directed:
+            in_volumes[labels[u]][community] = in_degree[u]
     lookup = {replica: i for i, replica in enumerate(replicas)}
     resolutions = [gamma.get(layer, 1.0) if isinstance(gamma, dict) else gamma for layer in layers]
 
@@ -375,12 +381,23 @@ def louvain_multilayer(
             for candidate in candidates:
                 observed = weights[candidate] - weights[current]
                 expected = penalty * (volume[candidate] - volume[current] + degree[u])
+                if directed and mass[layer] > 0:
+                    # The directed null model uses community out-volume times
+                    # in-volume. Exclude u from its old community in both terms.
+                    vin = in_volumes[layer]
+                    expected = resolutions[layer] / mass[layer] * (
+                        degree[u] * (vin[candidate] - vin[current] + in_degree[u])
+                        + in_degree[u] * (volume[candidate] - volume[current] + degree[u])
+                    )
                 gain = (observed - expected) / total
                 if gain > best_gain:
                     best, best_gain = candidate, gain
             if best != current:
                 volume[current] -= degree[u]
                 volume[best] += degree[u]
+                if directed:
+                    in_volumes[layer][current] -= in_degree[u]
+                    in_volumes[layer][best] += in_degree[u]
                 assignment[u] = best
                 improved = True
         if not improved:

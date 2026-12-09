@@ -17,6 +17,7 @@ def test_save_figure_writes_file_and_closes(viz_module, tmp_path, capsys):
     # Redirect output directory to temporary path
     viz_module.OUTPUT_DIR = tmp_path
 
+    existing_figures = plt.get_fignums()
     plt.figure()
     viz_module.save_figure("test_image.png", dpi=50)
 
@@ -24,7 +25,7 @@ def test_save_figure_writes_file_and_closes(viz_module, tmp_path, capsys):
     assert saved_file.exists()
 
     # matplotlib should close the figure after saving
-    assert plt.get_fignums() == []
+    assert plt.get_fignums() == existing_figures
 
     captured = capsys.readouterr()
     assert f"[OK] Saved: {saved_file}" in captured.out

@@ -29,13 +29,10 @@ from py3plex.datasets import load_aarhus_cs
 from py3plex.dsl import Q
 
 network = load_aarhus_cs()
-result = (
-    Q.nodes()
-    .where(degree__gt=5)
-    .compute("degree_centrality")
-    .summarize(mean_centrality="mean(degree_centrality)")
-    .execute(network)
-)
+result = (Q.nodes().where(degree__gt=5)
+          .compute("degree_centrality")
+          .summarize(mean_centrality="mean(degree_centrality)")
+          .execute(network))
 result.show()
 ```
 
@@ -56,7 +53,7 @@ pip install py3plex[algos]          # Community detection & extra algorithms
 pip install py3plex[viz]            # Advanced visualization
 pip install py3plex[mcp]            # MCP server for AI agents (Python 3.10+)
 pip install py3plex[optional]       # Algorithms + visualization + workflows + Arrow + MCP
-uv pip install -e ".[dev]"          # From source with dev dependencies
+uv pip install -e ".[dev,tests]"    # From source with development and test dependencies
 ```
 
 </details>
@@ -169,6 +166,10 @@ make format
 make lint
 make test
 ```
+
+`make test` runs the full `tests/` suite with coverage using the project
+virtual environment. A collection error or a failed test returns a nonzero
+exit status. RDFLib is needed for the Hedwig tests, not for a core install.
 
 Helpful commands:
 ```bash

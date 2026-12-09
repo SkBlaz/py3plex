@@ -11,7 +11,7 @@ uncertainty estimation, focusing on:
 
 import numpy as np
 import pytest
-from hypothesis import given, settings, assume, strategies as st
+from hypothesis import example, given, settings, assume, strategies as st
 from hypothesis import HealthCheck
 
 from py3plex.uncertainty.estimation import _aggregate_samples
@@ -200,6 +200,7 @@ class TestScalarSamplesAggregation:
             f"Should return scalar for scalar samples, got {type(result)}"
     
     @given(scalar_samples_strategy(min_samples=2, max_samples=50))
+    @example(samples=[5.077304883775702e-214] * 3)
     @settings(max_examples=100, suppress_health_check=[HealthCheck.function_scoped_fixture])
     def test_scalar_mean_in_sample_range(self, samples):
         """Property: Scalar mean should be within sample range."""
@@ -208,7 +209,8 @@ class TestScalarSamplesAggregation:
         min_val = min(samples)
         max_val = max(samples)
         
-        assert min_val <= result <= max_val, \
+        nearest = np.clip(result, min_val, max_val)
+        assert np.isclose(result, nearest, rtol=1e-14, atol=0), \
             f"Mean {result} not in range [{min_val}, {max_val}]"
     
     @given(scalar_samples_strategy(min_samples=5, max_samples=50))

@@ -5,9 +5,8 @@ from pathlib import Path
 
 SCRIPT_PATH = (
     Path(__file__).resolve().parents[1]
-    / "docs"
-    / "_downloads"
-    / "16ed82c0e4ef3b71b84550a2e3c40481"
+    / "examples"
+    / "network_analysis"
     / "example_dsl_builder_api.py"
 )
 

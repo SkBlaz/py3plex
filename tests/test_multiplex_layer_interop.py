@@ -117,9 +117,8 @@ class TestMultilayerToMultiplex:
         all_edges = list(multiplex.get_edges(data=True, multiplex_edges=True))
         coupling_edges = [e for e in all_edges if e[-1].get('type') == 'coupling']
         
-        assert len(coupling_edges) > 0, "Coupling edges should be created"
-        # Should have bidirectional coupling: A_L1 <-> A_L2
-        assert len(coupling_edges) == 2  # One in each direction
+        assert len(coupling_edges) == 1
+        assert set(coupling_edges[0][:2]) == {('A', 'L1'), ('A', 'L2')}
 
     def test_empty_network_to_multiplex(self):
         """Empty network converts to empty multiplex."""

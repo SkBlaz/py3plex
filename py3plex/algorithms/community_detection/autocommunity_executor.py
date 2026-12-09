@@ -894,7 +894,7 @@ def _build_stats_from_distribution(
     n_communities = len(community_sizes)
     
     # Compute coverage
-    non_singleton = sum(1 for size in community_sizes if size > 1)
+    non_singleton = sum(size for size in community_sizes if size > 1)
     coverage = non_singleton / len(consensus) if len(consensus) > 0 else 0.0
     
     # Identify orphan nodes

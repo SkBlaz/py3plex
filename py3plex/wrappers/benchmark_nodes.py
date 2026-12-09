@@ -9,7 +9,6 @@ from typing import Any, Dict, List
 import numpy
 from scipy import sparse
 from scipy.io import loadmat
-from six import iteritems
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import f1_score
 from sklearn.multiclass import OneVsRestClassifier
@@ -57,7 +56,7 @@ def sparse2graph(x: sparse.spmatrix) -> Dict[str, List[str]]:
     cx = x.tocoo()
     for i, j, _v in zip(cx.row, cx.col, cx.data):
         G[i].add(j)
-    return {str(k): [str(x) for x in v] for k, v in iteritems(G)}
+    return {str(k): [str(x) for x in v] for k, v in G.items()}
 
 
 def benchmark_node_classification(
@@ -289,7 +288,7 @@ def main() -> int:
             logger.info("Shuffle #%d:   %s", index + 1, result)
         avg_score = defaultdict(float)
         for score_dict in all_results[train_percent]:
-            for metric, score in iteritems(score_dict):
+            for metric, score in score_dict.items():
                 avg_score[metric] += score
         for metric in avg_score:
             avg_score[metric] /= len(all_results[train_percent])

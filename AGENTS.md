@@ -3374,6 +3374,9 @@ execute_query(net, 'SELECT nodes WHERE layer="social" COMPUTE betweenness_centra
 execute_query(net, 'SELECT nodes WHERE degree > 2 COMPUTE degree_centrality closeness_centrality')
 ```
 
+`COMPUTE degree` reports the same aggregate replica degree used by `WHERE
+degree`, even when some neighbors are excluded from the result.
+
 ### Supported Operators
 
 - Comparisons: `=`, `!=`, `>`, `<`, `>=`, `<=`
@@ -7823,10 +7826,10 @@ Automatic GraphProgram caching bypasses cheap degree variants; explicit
 `cache_policy="enabled"` still hashes full graph content to observe direct edits.
 NetworkX full-result export and multiedge insertion specialize only standard
 storage, retaining custom graph/factory hooks through fallback paths.
-Louvain's existing local arithmetic is retained: it is not bit-equivalent to
-subtracting two complete modularity scores. The Louvain routine and replica-order
-helper remain source-identical to the required clean HEAD baseline; this change
-does not introduce local scoring or change its defaults. The rounding regression
+Louvain uses incremental move gains: directed modularity uses separate
+in- and out-volumes, while undirected modularity uses a single volume.
+Local arithmetic is not bit-equivalent to subtracting two complete modularity
+scores. The rounding regression
 in `tests/test_performance_parity.py` demonstrates that historical full-rescoring
 moves can choose a different partition even using the same objective. Reports
 and feedback specifications are generated local artifacts, excluded from Git.

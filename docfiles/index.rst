@@ -55,12 +55,13 @@ Step 2 — Load and query
 
     network = load_aarhus_cs()
     result = (Q.nodes().where(degree__gt=5)
-              .compute("degree_centrality").execute(network))
-    print(result)
-    print(result.to_pandas()[["id", "layer", "degree_centrality"]].head())
+              .compute("degree_centrality")
+              .summarize(mean_centrality="mean(degree_centrality)")
+              .execute(network))
+    result.show()
 
-Degree is aggregate degree across layer connections. Each row identifies a
-node replica (physical node ID plus layer), not a distinct physical node.
+Degree counts connections across layers. The mean is over the matching node
+replicas (physical node ID plus layer), not distinct physical nodes.
 Continue with :doc:`getting_started/tutorial_10min`.
 
 Start Here

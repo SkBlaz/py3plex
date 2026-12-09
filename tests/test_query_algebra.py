@@ -6,7 +6,7 @@ for compositional query reasoning.
 """
 
 import pytest
-from py3plex.dsl import Q, L
+from py3plex.dsl import Q, L, Param
 from py3plex.dsl.algebra import (
     IncompatibleQueryError,
     AmbiguousIdentityError,
@@ -49,8 +49,8 @@ class TestPrecomputeAlgebra:
     def test_union_queries_before_execution(self, simple_network):
         """Test union of queries before execution."""
         # Define queries
-        q1 = Q.nodes().from_layers(L["social"])
-        q2 = Q.nodes().from_layers(L["work"])
+        q1 = Q.nodes().from_layers(L["social"]).where(degree__gt=1)
+        q2 = Q.nodes().from_layers(L["work"]).where(degree__gt=1)
         
         # Union
         union_query = q1 | q2
@@ -59,11 +59,10 @@ class TestPrecomputeAlgebra:
         result = union_query.execute(simple_network)
         
         # Should have nodes from both layers
-        assert len(result.items) == 6  # All nodes
+        assert set(result.items) == {("B", "work"), ("B", "social")}
     
     def test_intersection_queries_before_execution(self, simple_network):
         """Test intersection of queries before execution."""
-        # Both queries select all nodes
         q1 = Q.nodes().from_layers(L["social"])
         q2 = Q.nodes()  # All nodes
         
@@ -74,7 +73,26 @@ class TestPrecomputeAlgebra:
         result = intersection_query.execute(simple_network)
         
         # Should have only social layer nodes
-        assert len(result.items) == 3
+        assert set(result.items) == {(node, "social") for node in "ABC"}
+
+    def test_nested_composition_binds_operands_and_applies_outer_limit(self, simple_network):
+        social = Q.nodes().from_layers(L["social"])
+        work = Q.nodes().from_layers(L["work"])
+        hubs = Q.nodes().where(degree__gt=Param.int("threshold"))
+        result = ((social ^ work) & hubs).compute("degree").limit(1).execute(
+            simple_network, threshold=1
+        )
+        assert result.count == 1
+        assert result.items[0] in {("B", "work"), ("B", "social")}
+        assert result.attributes["degree"][result.items[0]] == 2
+
+    def test_edge_difference_preserves_edge_rows(self, simple_network):
+        work = Q.edges().from_layers(L["work"])
+        result = (Q.edges() - work).execute(simple_network)
+        assert result.count == 2
+        assert {(u, v) for u, v, data in result.items} == {
+            (("A", "social"), ("B", "social")), (("B", "social"), ("C", "social"))
+        }
     
     def test_difference_queries_before_execution(self, simple_network):
         """Test difference of queries before execution."""
@@ -88,7 +106,7 @@ class TestPrecomputeAlgebra:
         result = diff_query.execute(simple_network)
         
         # Should have only social layer nodes
-        assert len(result.items) == 3
+        assert set(result.items) == {(node, "social") for node in "ABC"}
 
 
 class TestPostcomputeAlgebra:
@@ -159,8 +177,9 @@ class TestPostcomputeAlgebra:
         # Symmetric difference
         sym_diff = social ^ work
         
-        # Should have nodes that are in exactly one layer
-        assert len(sym_diff.items) == 4  # C (social only), D (work only), + duplicates
+        # A and B have distinct replicas in each layer.
+        assert len(sym_diff.items) == 6
+        assert set(sym_diff.items) == set(social.items) | set(work.items)
         assert sym_diff.meta['algebra_operation'] == 'symmetric_difference'
 
 
@@ -195,7 +214,8 @@ class TestIdentitySemantics:
         union = social | work
         
         # Should merge: A, B (in both), C (social only), D (work only) = 4 unique IDs
-        assert len(union.items) == 6  # Still 6 items, but considered by ID logic
+        assert len(union.items) == 4
+        assert set(union.items) == {("A", "social"), ("B", "social"), ("C", "social"), ("D", "work")}
     
     def test_ambiguous_identity_error(self, simple_network):
         """Test that ambiguous identity raises error."""
@@ -246,11 +266,13 @@ class TestAttributeConflictResolution:
         result1.meta['identity_strategy'] = IdentityStrategy.BY_REPLICA
         result2.meta['identity_strategy'] = IdentityStrategy.BY_REPLICA
         
-        # Intersection should detect conflict (if conflict resolution not set)
-        # Note: Current implementation may not raise error by default
-        # This tests the mechanism exists
-        intersection = result1 & result2
-        assert 'test_attr' in intersection.attributes
+        with pytest.raises(AttributeConflictError, match="test_attr"):
+            result1 & result2
+
+        result1.meta["conflict_resolution"] = ConflictResolution.MEAN
+        assert (result1 & result2).attributes["test_attr"] == {
+            item: 1.5 for item in result1.items
+        }
 
 
 class TestVerificationAssertions:

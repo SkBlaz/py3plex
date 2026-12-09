@@ -81,9 +81,9 @@ def test_onboarding_queries_match_and_execute(capsys):
     namespace = {}
     exec(compile(snippet, "README quickstart", "exec"), namespace)
     result = namespace["result"]
-    assert result.count > 0
-    assert all(value > 0 for value in result.attributes["degree_centrality"].values())
-    assert "degree_centrality" in capsys.readouterr().out
+    assert result.count == 1
+    assert result.attributes["mean_centrality"]["__global__"] > 0
+    assert "mean_centrality" in capsys.readouterr().out
 
 
 def test_tutorial_construction_and_community_examples_execute():
