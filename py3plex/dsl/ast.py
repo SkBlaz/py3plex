@@ -729,6 +729,7 @@ class SelectStmt:
     contract_spec: Optional["ContractSpec"] = None
     auto_community_config: Optional["AutoCommunityConfig"] = None
     embedding_spec: Optional["EmbeddingSpec"] = None
+    metadata: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -1980,6 +1981,8 @@ def ast_to_json(query: Query, canonical: bool = True) -> str:
             result = {'__type__': type_name}
             for field_name in obj.__dataclass_fields__:
                 value = getattr(obj, field_name)
+                if isinstance(obj, SelectStmt) and field_name == "metadata" and not value:
+                    continue  # Preserve fingerprints of queries without algebra metadata.
                 result[field_name] = _serialize(value)
             return result
         # Fallback

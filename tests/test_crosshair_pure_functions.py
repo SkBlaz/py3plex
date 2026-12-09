@@ -276,11 +276,13 @@ class TestCrossHairIntegration:
 
     def test_crosshair_available(self):
         """Check if CrossHair is available for symbolic testing."""
-        try:
-            import crosshair
-            assert hasattr(crosshair, 'check'), "CrossHair should have 'check' function"
-        except ImportError:
-            pytest.skip("CrossHair not installed (optional dependency)")
+        import subprocess
+
+        pytest.importorskip("crosshair")
+        subprocess.run(
+            [sys.executable, "-m", "crosshair", "check", "--help"],
+            check=True, capture_output=True,
+        )
 
     def test_all_pure_functions_documented(self):
         """Verify all 27 identified pure functions are documented."""

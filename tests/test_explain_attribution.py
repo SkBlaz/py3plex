@@ -433,13 +433,10 @@ class TestExportSerialization:
 
         # Attribution should be a string column
         assert "attribution" in df.columns
-        assert df["attribution"].dtype == object
-
-        # Should be valid JSON
-        attr_str = df.iloc[0]["attribution"]
-        attr = json.loads(attr_str)
-        assert isinstance(attr, dict)
-        assert "metric" in attr
+        assert len(df) == result.count > 0
+        for attr_str in df["attribution"]:
+            assert isinstance(attr_str, str)
+            assert json.loads(attr_str)["metric"] == "degree"
 
     def test_to_json_serializes(self, sample_network):
         """Test that result.to_json() succeeds with attribution."""

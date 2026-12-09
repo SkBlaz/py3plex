@@ -16,13 +16,13 @@ def readme_content() -> str:
 
 def test_readme_has_first_pr_quick_path_section(readme_content: str):
     """README should include an explicit first-contribution quick path."""
-    assert "### Contributing (First PR Quick Path)" in readme_content
-    assert "### MCP Integration (AI Agents)" in readme_content
+    assert "## Contributing (First PR Quick Path)" in readme_content
+    assert "## MCP Integration (AI Agents)" in readme_content
     quick_path_split = readme_content.split(
-        "### Contributing (First PR Quick Path)", maxsplit=1
+        "## Contributing (First PR Quick Path)", maxsplit=1
     )
     assert len(quick_path_split) == 2
-    mcp_split = quick_path_split[1].split("### MCP Integration (AI Agents)", maxsplit=1)
+    mcp_split = quick_path_split[1].split("## MCP Integration (AI Agents)", maxsplit=1)
     assert len(mcp_split) == 2
     section = mcp_split[0]
     required_commands = [

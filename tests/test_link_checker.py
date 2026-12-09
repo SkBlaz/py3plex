@@ -8,6 +8,13 @@ import sys
 from pathlib import Path
 
 
+def _repository_files(repo_root):
+    paths = subprocess.check_output(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=repo_root,
+    )
+    return (repo_root / path.decode() for path in paths.split(b"\0") if path)
+
 
 def test_link_checker_exists():
     """Test that link checker script exists and is executable."""
@@ -42,8 +49,8 @@ def test_no_new_markdown_files():
     # Get all markdown files (exclude cache/build directories)
     md_files = sorted([
         str(p.relative_to(repo_root))
-        for p in repo_root.rglob("*.md")
-        if ".pytest_cache" not in str(p) and "node_modules" not in str(p)
+        for p in _repository_files(repo_root)
+        if p.suffix == ".md" and p.is_file()
     ])
 
     # Expected markdown files (based on repository audit)
@@ -100,7 +107,7 @@ def test_no_emojis_in_repository_text_files():
     )
 
     violations = []
-    for file_path in repo_root.rglob("*"):
+    for file_path in _repository_files(repo_root):
         if not file_path.is_file():
             continue
         relative = str(file_path.relative_to(repo_root))

@@ -316,10 +316,11 @@ class TestNetworkTypeSpecific(unittest.TestCase):
         ]
         network.add_nodes(nodes, input_type="dict")
         network._couple_all_edges()
-        edges = list(network.get_edges())
-        # Should have coupling edges between layers
-        # One edge from layer1 to layer2 and one from layer2 to layer1 (directed)
-        self.assertGreater(len(edges), 0)
+        self.assertEqual(list(network.get_edges()), [])
+        first, second = ("node1", "layer1"), ("node1", "layer2")
+        self.assertCountEqual(
+            network.get_edges(multiplex_edges=True), [(first, second), (second, first)]
+        )
 
 
 class TestRemoveOperations(unittest.TestCase):

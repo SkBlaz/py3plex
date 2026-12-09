@@ -115,7 +115,7 @@ def to_multilayer_graph(obj: Any) -> MultilayerGraph:
             return _from_edge_list(obj)
     
     # Try py3plex multi_layer_network
-    if hasattr(obj, 'get_layers'):
+    if hasattr(obj, 'core_network'):
         return _from_py3plex_network(obj)
     
     raise Py3plexFormatError(
@@ -222,28 +222,21 @@ def _from_edge_list(edges: List[Tuple[Any, str, Any, str]]) -> MultilayerGraph:
 
 def _from_py3plex_network(network: Any) -> MultilayerGraph:
     """Convert py3plex multi_layer_network to MultilayerGraph."""
-    mlg = MultilayerGraph(layers=[])
-    
     try:
-        # Get layers from py3plex network
-        labels, graphs, multilinks = network.get_layers("diagonal")
-        
-        mlg.layers = list(labels)
-        
-        # Process each layer
-        for layer_name, graph in zip(labels, graphs):
-            mlg.nodes[layer_name] = set(graph.nodes())
-            mlg.intra_edges[layer_name] = list(graph.edges())
-        
-        # Process inter-layer edges
-        for edge_type, edges in multilinks.items():
-            for edge in edges:
-                # Edge format in py3plex: (source, target, source_layer, target_layer)
-                if len(edge) == 4:
-                    u, v, layer_u, layer_v = edge
-                    if layer_u != layer_v:
-                        mlg.inter_edges.append((u, layer_u, v, layer_v))
-        
+        layers = network.layers
+        mlg = MultilayerGraph(
+            layers=layers,
+            nodes={layer: set() for layer in layers},
+            intra_edges={layer: [] for layer in layers},
+        )
+        if network.core_network is not None:
+            for node, layer in network.get_nodes():
+                mlg.nodes[layer].add(node)
+            for (u, layer_u), (v, layer_v) in network.get_edges(multiplex_edges=True):
+                if layer_u == layer_v:
+                    mlg.intra_edges[layer_u].append((u, v))
+                else:
+                    mlg.inter_edges.append((u, layer_u, v, layer_v))
         return mlg
         
     except Exception as e:
@@ -323,7 +316,7 @@ def _compute_layout(
             suggestions=["Use 'spring', 'kamada_kawai', 'circular', 'spectral', or provide a callable"]
         )
     
-    return positions
+    return {node: (float(x), float(y)) for node, (x, y) in positions.items()}
 
 
 def _get_node_colors(

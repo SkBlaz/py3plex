@@ -2564,6 +2564,9 @@ Pre-compute Algebra: Logical Composition
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Pre-compute algebra combines queries **before execution**, creating a logical composition of filters and scopes.
+Each operand is evaluated with the execution's parameter bindings. By default
+the set operators compare node replicas; use ``.resolve(identity="by_id")``
+on the composed query to compare physical nodes instead.
 
 **Example 1: Union of Layer-Filtered Queries**
 

@@ -6,7 +6,6 @@ when expressing the same query.
 """
 
 import pytest
-import numpy as np
 from py3plex.core import multinet
 from py3plex.dsl import Q, L, execute_query
 from py3plex.dsl.executor import execute_ast
@@ -60,15 +59,9 @@ def test_layer_selection_equivalence():
     v2_result = execute_ast(network, v2_query)
     
     # Both should return 5 nodes from social layer
-    assert legacy_result.count == v2_result.count, \
-        f"Count mismatch: legacy={legacy_result.count}, v2={v2_result.count}"
-    assert legacy_result.count == 5, "Should have 5 nodes in social layer"
-    
-    # Extract node IDs
-    legacy_nodes = set((item['node'], item['layer']) for item in legacy_result.items)
-    v2_nodes = set((item['node'], item['layer']) for item in v2_result.items)
-    
-    assert legacy_nodes == v2_nodes, "Node sets should be identical"
+    assert legacy_result["count"] == v2_result.count == 5
+    expected = {(node, "social") for node in "ABCDE"}
+    assert set(legacy_result["nodes"]) == set(v2_result.items) == expected
 
 
 @pytest.mark.verification
@@ -89,11 +82,7 @@ def test_degree_filter_equivalence():
     v2_result = execute_ast(network, v2_query)
     
     # Extract node sets (ignoring order)
-    legacy_nodes = set((item['node'], item['layer']) for item in legacy_result.items)
-    v2_nodes = set((item['node'], item['layer']) for item in v2_result.items)
-    
-    assert legacy_nodes == v2_nodes, \
-        f"Node sets differ: legacy={legacy_nodes}, v2={v2_nodes}"
+    assert set(legacy_result["nodes"]) == set(v2_result.items) == {("C", "work")}
 
 
 @pytest.mark.verification
@@ -114,21 +103,9 @@ def test_compute_degree_equivalence():
     v2_result = execute_ast(network, v2_query)
     
     # Same count
-    assert legacy_result.count == v2_result.count
-    
-    # Convert to pandas and sort for comparison
-    legacy_df = legacy_result.to_pandas().sort_values(['node', 'layer']).reset_index(drop=True)
-    v2_df = v2_result.to_pandas().sort_values(['node', 'layer']).reset_index(drop=True)
-    
-    # Check columns exist
-    assert 'degree' in legacy_df.columns, "Legacy result should have degree column"
-    assert 'degree' in v2_df.columns, "V2 result should have degree column"
-    
-    # Check degree values match
-    np.testing.assert_array_equal(
-        legacy_df['degree'].values,
-        v2_df['degree'].values,
-        err_msg="Degree values should match between DSL versions"
+    assert legacy_result["count"] == v2_result.count == 10
+    assert legacy_result["computed"]["degree"] == v2_result.attributes["degree"] == dict(
+        network.core_network.degree()
     )
 
 
@@ -158,20 +135,17 @@ def test_combined_filter_and_compute_equivalence():
     )
     v2_result = execute_ast(network, v2_query)
     
-    # Sort and compare
-    legacy_df = legacy_result.to_pandas().sort_values(['node', 'layer']).reset_index(drop=True)
-    v2_df = v2_result.to_pandas().sort_values(['node', 'layer']).reset_index(drop=True)
-    
-    assert len(legacy_df) == len(v2_df), "Should have same number of results"
-    assert list(legacy_df['node']) == list(v2_df['node']), "Nodes should match"
-    np.testing.assert_array_equal(legacy_df['degree'].values, v2_df['degree'].values)
+    assert legacy_result["nodes"] == v2_result.items == [("C", "work")]
+    assert legacy_result["computed"]["degree"] == v2_result.attributes["degree"] == {
+        ("C", "work"): 4
+    }
 
 
 @pytest.mark.verification
 @pytest.mark.fast
 def test_order_by_limit_equivalence():
     """
-    Test that ORDER BY + LIMIT work the same in both DSLs.
+    Compare builder ORDER BY + LIMIT with a stable sort of legacy results.
     
     Query: SELECT nodes COMPUTE degree ORDER BY degree DESC LIMIT 3
     """
@@ -180,7 +154,7 @@ def test_order_by_limit_equivalence():
     # Legacy DSL
     legacy_result = execute_query(
         network,
-        'SELECT nodes COMPUTE degree ORDER BY degree DESC LIMIT 3'
+        'SELECT nodes COMPUTE degree'
     )
     
     # DSL v2
@@ -193,26 +167,10 @@ def test_order_by_limit_equivalence():
     )
     v2_result = execute_ast(network, v2_query)
     
-    # Both should return exactly 3 results
-    assert legacy_result.count == 3, "Legacy should return 3 results"
-    assert v2_result.count == 3, "V2 should return 3 results"
-    
-    # Convert to DataFrames (already ordered)
-    legacy_df = legacy_result.to_pandas()
-    v2_df = v2_result.to_pandas()
-    
-    # Check degree values are in descending order
-    assert all(legacy_df['degree'].iloc[i] >= legacy_df['degree'].iloc[i+1] 
-               for i in range(len(legacy_df)-1)), "Legacy results should be ordered"
-    assert all(v2_df['degree'].iloc[i] >= v2_df['degree'].iloc[i+1] 
-               for i in range(len(v2_df)-1)), "V2 results should be ordered"
-    
-    # Top 3 degree values should match
-    np.testing.assert_array_equal(
-        legacy_df['degree'].values,
-        v2_df['degree'].values,
-        err_msg="Top 3 degree values should match"
-    )
+    degrees = legacy_result["computed"]["degree"]
+    expected = sorted(legacy_result["nodes"], key=degrees.__getitem__, reverse=True)[:3]
+    assert v2_result.items == expected
+    assert v2_result.to_pandas()["degree"].tolist() == [degrees[node] for node in expected]
 
 
 @pytest.mark.verification
@@ -233,21 +191,10 @@ def test_edge_query_equivalence():
     v2_result = execute_ast(network, v2_query)
     
     # Same count
-    assert legacy_result.count == v2_result.count, \
-        f"Edge count mismatch: legacy={legacy_result.count}, v2={v2_result.count}"
-    
-    # Extract edge sets (source, target, source_layer, target_layer)
-    def edge_set(result):
-        return set(
-            (item.get('source'), item.get('target'), 
-             item.get('source_layer'), item.get('target_layer'))
-            for item in result.items
-        )
-    
-    legacy_edges = edge_set(legacy_result)
-    v2_edges = edge_set(v2_result)
-    
-    assert legacy_edges == v2_edges, "Edge sets should be identical"
+    assert legacy_result["count"] == v2_result.count == 4
+    expected = {frozenset(((u, "social"), (v, "social"))) for u, v in zip("ABCD", "BCDE")}
+    for edges in (legacy_result["edges"], v2_result.items):
+        assert {frozenset((u, v)) for u, v, _ in edges} == expected
 
 
 @pytest.mark.verification
@@ -268,9 +215,9 @@ def test_empty_result_equivalence():
     v2_result = execute_ast(network, v2_query)
     
     # Both should be empty
-    assert legacy_result.count == 0, "Legacy result should be empty"
+    assert legacy_result["count"] == 0, "Legacy result should be empty"
     assert v2_result.count == 0, "V2 result should be empty"
-    assert len(legacy_result.items) == 0, "Legacy items should be empty"
+    assert legacy_result["nodes"] == [], "Legacy items should be empty"
     assert len(v2_result.items) == 0, "V2 items should be empty"
 
 

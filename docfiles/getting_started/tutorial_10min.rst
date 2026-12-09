@@ -46,30 +46,25 @@ Load a built-in dataset and run a simple query:
 
     network = load_aarhus_cs()
     result = (Q.nodes().where(degree__gt=5)
-              .compute("degree_centrality").execute(network))
-    print(result)
-    print(result.to_pandas()[["id", "layer", "degree_centrality"]].head())
+              .compute("degree_centrality")
+              .summarize(mean_centrality="mean(degree_centrality)")
+              .execute(network))
+    result.show()
 
 **Expected output (illustrative):**
 
 .. code-block:: text
 
-       id  layer  degree_centrality
-    0   3  lunch           0.035874
-    1  10  lunch           0.053812
-    2  11  lunch           0.053812
-    3  14  lunch           0.049327
-    4  15  lunch           0.058296
+    item        mean_centrality
+    ----------  -------------------
+    __global__  0.05268010561166757
 
 **What this does:**
 
 * Loads the Aarhus CS multilayer social network (61 physical nodes, 5 layers)
 * Filters node replicas with aggregate degree above five
 * Computes aggregate degree centrality
-* Displays results as a pandas DataFrame
-
-The result representation appears before the table. Rows identify replicas
-(``id``, ``layer``); one physical node can appear in several rows.
+* Displays one overall mean across the matching replicas, not distinct physical nodes
 
 **Next:** See ``examples/network_analysis/`` for advanced DSL queries.
 

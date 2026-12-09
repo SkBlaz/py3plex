@@ -39,6 +39,5 @@ def test_tutorial_10min_example_1_contains_expected_output_block():
     content = path.read_text(encoding="utf-8")
 
     assert "Expected output (illustrative):" in content
-    assert "Found 8 high-degree nodes" in content
-    assert "Top high-degree nodes:" in content
-    assert "degree_centrality" in content
+    assert "item        mean_centrality" in content
+    assert "__global__  0.05268" in content

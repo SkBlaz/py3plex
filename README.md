@@ -29,13 +29,10 @@ from py3plex.datasets import load_aarhus_cs
 from py3plex.dsl import Q
 
 network = load_aarhus_cs()
-result = (
-    Q.nodes()
-    .where(degree__gt=5)
-    .compute("degree_centrality")
-    .summarize(mean_centrality="mean(degree_centrality)")
-    .execute(network)
-)
+result = (Q.nodes().where(degree__gt=5)
+          .compute("degree_centrality")
+          .summarize(mean_centrality="mean(degree_centrality)")
+          .execute(network))
 result.show()
 ```
 

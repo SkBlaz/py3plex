@@ -174,12 +174,18 @@ def test_to_multilayer_graph_from_nx_with_layer_attribute():
 def test_to_multilayer_graph_from_py3plex():
     """Test conversion from py3plex multi_layer_network."""
     network = create_py3plex_network()
+    network.add_edges([
+        {'source': 'node1', 'source_type': 'A', 'target': 'node2', 'target_type': 'B'}
+    ])
     mlg = to_multilayer_graph(network)
     
     assert isinstance(mlg, MultilayerGraph)
     assert set(mlg.layers) == {'A', 'B'}
-    assert 'node1' in mlg.nodes['A']
-    assert 'node1' in mlg.nodes['B']
+    assert mlg.nodes == {'A': {'node1', 'node2', 'node3'}, 'B': {'node1', 'node2', 'node3'}}
+    assert {frozenset(edge) for edge in mlg.intra_edges['B']} == {frozenset(('node1', 'node3'))}
+    assert len(mlg.inter_edges) == 1
+    u, layer_u, v, layer_v = mlg.inter_edges[0]
+    assert {(u, layer_u), (v, layer_v)} == {('node1', 'A'), ('node2', 'B')}
 
 
 @pytest.mark.skipif(not DEPENDENCIES_AVAILABLE, reason="Dependencies not available")

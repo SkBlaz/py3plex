@@ -52,10 +52,11 @@ else:
 logger = logging.getLogger(__name__)
 
 
-@require(lambda edges: len(edges) > 0, "edges must not be empty")
+@require(lambda edges: len(edges) > 0, "edges must not be empty", error=ValueError)
 @require(
     lambda reducer: reducer in {"sum", "mean", "max"},
     "reducer must be one of: sum, mean, max",
+    error=ValueError,
 )
 @ensure(lambda result: result is not None, "result must not be None")
 @ensure(
@@ -218,7 +219,7 @@ def aggregate_layers(
         raise ValueError("edge weights must be non-negative")
 
     # Determine matrix size
-    n = max(rows.max(), cols.max()) + 1
+    n = int(max(rows.max(), cols.max())) + 1
 
     # Build sparse matrix from edge list
     # COO format allows duplicate (i,j) entries which we'll aggregate

@@ -406,7 +406,7 @@ def test_load_stats_workflow(tmp_path):
     from py3plex_mcp.schemas import format_stats
 
     # Create test network file (multiedgelist format)
-    test_file = tmp_path / "test.csv"
+    test_file = tmp_path / "test.multiedgelist"
     test_file.write_text("A layer1 B layer1\nB layer1 C layer1\n")
 
     # Load network
@@ -421,9 +421,10 @@ def test_load_stats_workflow(tmp_path):
     # Get stats
     stats = format_stats(net)
 
-    assert stats["node_count"] >= 2
-    assert stats["edge_count"] >= 1
-    assert "layers_preview" in stats
+    assert stats["node_count"] == 3
+    assert stats["edge_count"] == 2
+    assert stats["layer_count"] == 1
+    assert stats["layers_preview"] == ["layer1"]
 
     # Clean up
     registry.clear()
@@ -438,7 +439,7 @@ def test_query_workflow(tmp_path):
     from py3plex_mcp.schemas import format_query_result
 
     # Create test network (multiedgelist format)
-    test_file = tmp_path / "test.csv"
+    test_file = tmp_path / "test.multiedgelist"
     test_file.write_text("A layer1 B layer1\nB layer1 C layer1\nC layer1 D layer1\n")
 
     net = multinet.multi_layer_network(directed=False)
@@ -471,7 +472,7 @@ def test_query_workflow_dslv2(tmp_path):
     from py3plex_mcp.schemas import format_query_result
 
     # Create test network (multiedgelist format)
-    test_file = tmp_path / "test.csv"
+    test_file = tmp_path / "test.multiedgelist"
     test_file.write_text("A layer1 B layer1\nB layer1 C layer1\nC layer1 D layer1\n")
 
     net = multinet.multi_layer_network(directed=False)

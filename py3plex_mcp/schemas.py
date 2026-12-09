@@ -129,7 +129,7 @@ def format_stats(network: Any) -> Dict[str, Any]:
     """
     try:
         # Get layers first
-        layers = network.get_layers()
+        layers = network.layers
 
         # Get nodes and edges - they return generators, so convert to list
         nodes = list(network.get_nodes())

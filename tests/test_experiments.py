@@ -455,7 +455,7 @@ class TestCLI:
     def test_run_command(self, tmp_path):
         net = _small_net()
         # serialise network to a tmp edgelist
-        net_path = tmp_path / "net.csv"
+        net_path = tmp_path / "net.multiedgelist"
         # multiedgelist uses whitespace-separated format: node1 layer1 node2 layer2
         net_path.write_text("A social B social\n")
         cfg = {
