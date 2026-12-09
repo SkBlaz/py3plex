@@ -3,7 +3,7 @@
 DSL Computation Scope
 =====================
 
-The statements below describe the checked-out py3plex 2.0.95 implementation
+The statements below describe the checked-out py3plex 2.0.96 implementation
 used by this companion. Source behavior is tested in
 ``tests/test_book_companion.py``; ``manifest.json`` identifies the source commit.
 Other executable query examples are in ``examples/dsl_zoo/``.

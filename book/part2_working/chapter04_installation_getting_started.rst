@@ -3,7 +3,7 @@
 Installation and the First Reproduced Calculation
 =================================================
 
-For ordinary use of the release, install ``py3plex==2.0.95`` rather than an
+For ordinary use of the release, install ``py3plex==2.0.96`` rather than an
 unbounded latest version. For this book's outputs, use the companion archive
 and its exact source checkout: the manuscript revision need not be included
 in the published package with that version number.
