@@ -3,7 +3,7 @@
 <img src="https://github.com/user-attachments/assets/47e16a25-cd58-41eb-9ccd-b40191758d91" alt="py3plex logo" width="360">
 
 [![PyPI version](https://img.shields.io/pypi/v/py3plex)](https://pypi.org/project/py3plex/)
-[![Tests](https://github.com/SkBlaz/py3plex/actions/workflows/tests.yml/badge.svg)](https://github.com/SkBlaz/py3plex/actions/workflows/tests.yml)
+[![Tests](https://github.com/SkBlaz/py3plex/actions/workflows/tests.yml/badge.svg?branch=master&event=push)](https://github.com/SkBlaz/py3plex/actions/workflows/tests.yml)
 [![Documentation](https://github.com/SkBlaz/py3plex/actions/workflows/doc-coverage.yml/badge.svg)](https://github.com/SkBlaz/py3plex/actions/workflows/doc-coverage.yml)
 [![Test coverage](https://img.shields.io/badge/test_coverage-40.1%25-green)](https://github.com/SkBlaz/py3plex/actions/workflows/tests.yml)
 [![Type Coverage](https://img.shields.io/badge/type_coverage-84.6%25-green)](https://github.com/SkBlaz/py3plex/actions/workflows/type-coverage.yml)
