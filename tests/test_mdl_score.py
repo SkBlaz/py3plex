@@ -723,9 +723,9 @@ class TestPerformance:
         # Partition covers every node on a plain (non-multi, unweighted)
         # graph, so none of mdl_score's warning paths (partial partition,
         # parallel/weighted edges) should fire here.
-        start = time.time()
+        start = time.perf_counter()
         score = mdl_score(partition, net)
-        elapsed = time.time() - start
+        elapsed = time.perf_counter() - start
 
         # Should complete in reasonable time despite k == n.
         assert elapsed < 2.0
@@ -757,9 +757,9 @@ class TestPerformance:
         # increasing |E|.
         partition = {node: i for i, node in enumerate(nodes)}
 
-        start = time.time()
+        start = time.perf_counter()
         score = mdl_score(partition, net)
-        elapsed = time.time() - start
+        elapsed = time.perf_counter() - start
 
         # Generous bound to absorb slower/loaded CI hardware while still
         # catching a real regression to quadratic-in-communities behavior.
