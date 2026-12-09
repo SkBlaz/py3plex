@@ -2,6 +2,14 @@
 
 > **Mission**: Make this single markdown file fully self-sufficient for an LLM agent to design correct, reproducible, performant py3plex pipelines end-to-end (discover -> decide -> build -> validate -> export) without guessing or hallucinating APIs.
 
+**Default for agentic coding**: Express computations with the DSL v2 builder
+(`Q`, `L`, and related builders) first, including simple queries. Leave the DSL
+only when it cannot express the required operation or semantics, or when an
+explicit compatibility or interface requirement calls for another API. Verify
+the limitation and choose the narrowest alternative; keep the rest of the
+workflow in the DSL. Network construction, loading, and exporting can use their
+dedicated APIs. See the [decision guide](#decision-guide-which-api-when).
+
 **What this document is**:
 - An operational playbook (not just API docs)
 - A decision guide (when to use what)
@@ -3256,7 +3264,13 @@ For implementations and agents:
 
 ## Decision Guide: Which API When?
 
-### Use DSL v2 (Q builder) when:
+Start with DSL v2 for computations, regardless of query complexity or network
+size. Use another interface only for a demonstrated DSL limitation or an
+explicit compatibility/interface requirement, not merely because the task is
+simple. Check that the alternative preserves the requested multilayer semantics,
+reproducibility, and output requirements.
+
+### Use DSL v2 (Q and related builders) by default:
 -  You need type-safe, IDE-autocomplete experience
 -  Complex queries with grouping, aggregation, coverage
 -  Uncertainty quantification required
@@ -3265,28 +3279,24 @@ For implementations and agents:
 -  Building reusable, parameterized queries
 -  You're new to py3plex (most ergonomic API)
 
-### Use Legacy DSL (string-based) when:
--  Quick one-off queries in notebooks
--  You prefer SQL-like syntax
--  Simple filtering and centrality computation
--  Backward compatibility with old scripts
--  Teaching/documentation (familiar SQL syntax)
+### Use Legacy DSL (string-based) when required:
+-  Maintaining compatibility with existing string queries
+-  An explicitly required interface accepts SQL-like query strings
 
-### Use Dplyr-Style API when:
--  You're familiar with R's dplyr or pandas
--  Interactive data exploration in notebooks
--  Simple transformations (filter, mutate, arrange, select)
--  Converting results to DataFrames for analysis
--  NOT for complex multilayer-specific operations (use Q builder instead)
+### Use Dplyr-Style operations when:
+-  You need transformations such as filter, mutate, arrange, or select: use the
+   integrated DSL v2 methods first
+-  Standalone `graph_ops` is needed for compatibility or an operation the DSL
+   cannot express
 
-### Use Pipeline API when:
+### Use Pipeline API when needed for orchestration:
 -  Sklearn-style workflow orchestration
 -  Reproducible multi-step analysis pipelines
 -  Caching intermediate results
 -  Config-driven workflows from YAML/JSON
 -  Research workflows requiring provenance
 
-### Use CLI when:
+### Use CLI when an external command-line interface is required:
 -  Shell scripts and automation
 -  Quick network statistics without Python
 -  File format conversion
@@ -3298,12 +3308,10 @@ For implementations and agents:
 Need uncertainty quantification?
 ├─ YES -> Use Q.nodes().compute(...).uq(...)
 └─ NO
-   ├─ Complex filtering (multilayer-specific)?
-   │  └─ YES -> Use Q.nodes().from_layers(L[...]).where(...).compute(...)
-   └─ Simple layer filtering?
-      ├─ YES -> Use execute_query("SELECT nodes WHERE layer='X' COMPUTE ...")
-      └─ NO (single-layer or all layers)
-         └─ Use networkx directly: nx.betweenness_centrality(net.core_network)
+   ├─ Specific layers? -> Use Q.nodes().from_layers(L[...]).compute(...)
+   └─ Single-layer or all layers? -> Use Q.nodes().compute(...)
+If the needed metric or semantics cannot be expressed in the DSL, verify the
+limitation and use an appropriate direct algorithm or NetworkX as a fallback.
 ```
 
 ### Decision Tree: Network Analysis Workflow
@@ -3318,7 +3326,7 @@ Start with network file (CSV, edgelist, etc.)
 │  └─ Specific patterns -> Q.edges().where(intralayer=True).per_layer_pair().aggregate(...)
 ├─ Analysis:
 │  ├─ Centrality with uncertainty -> Q.nodes().compute(...).uq(...)
-│  ├─ Community detection -> from py3plex.algorithms.community_detection import louvain; louvain(net)
+│  ├─ Community detection -> Q.nodes().community(method="louvain", random_state=42).execute(net)
 │  └─ Dynamics -> Q.dynamics("SIS", ...).run(...).execute(net)
 └─ Export: result.to_pandas().to_csv("output.csv")
 ```

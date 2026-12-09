@@ -40,3 +40,23 @@ def test_warning_behavior_claims_are_conservative():
         in text
     )
 
+
+def test_agent_computation_guidance_is_dsl_first():
+    text = _read_agents_md()
+    entrypoint = text.split("**What this document is**:", 1)[0]
+    guide = text.split("## Decision Guide: Which API When?", 1)[1].split(
+        "## Legacy DSL (String-Based)", 1
+    )[0]
+    centrality = guide.split("### Decision Tree: Computing Centrality", 1)[1].split(
+        "### Decision Tree: Network Analysis Workflow", 1
+    )[0]
+    workflow = guide.split("### Decision Tree: Network Analysis Workflow", 1)[1]
+
+    assert "Express computations with the DSL v2 builder" in entrypoint
+    assert "only when it cannot express the required operation or semantics" in entrypoint
+    assert "keep the rest of the" in entrypoint
+    assert "Start with DSL v2 for computations, regardless of query complexity" in guide
+    assert "Q.nodes().compute(...)" in centrality
+    assert "NetworkX as a fallback" in centrality
+    assert "execute_query(" not in centrality
+    assert 'Q.nodes().community(method="louvain"' in workflow
