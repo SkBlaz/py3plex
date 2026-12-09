@@ -37,7 +37,7 @@ License
 The py3plex library is released under the MIT License; this book text is released under CC BY 4.0.
 
 .. note::
-   **Version Information:** This book edition is version 2.0.95 (2026), aligned with py3plex 2.0.95 and Python 3.8+ runtime support.
+   **Version Information:** This book edition is version 2.0.96 (2026), aligned with py3plex 2.0.96 and Python 3.8+ runtime support.
 
    The tested companion uses CPython 3.12 on Linux and
    ``book/requirements.lock``. See the companion artifact for its exact

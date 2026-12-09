@@ -6,6 +6,13 @@ This page summarizes the release history of py3plex. For granular, date-stamped 
 Release History
 ---------------
 
+Version 2.0.96
+~~~~~~~~~~~~~~
+
+Released on 2026-12-09. The test extra now installs RDFLib, and ``make test``
+runs pytest in the project environment and returns its exit status. This release
+also fixes graph program composition and initialization of spawned workers.
+
 Version 2.0.95
 ~~~~~~~~~~~~~~
 
