@@ -314,15 +314,11 @@ jobs:
         uv venv --clear .venv
         uv pip install -e ".[tests,arrow]"
 
-    - name: Run tests with coverage
-      continue-on-error: true
+    - name: Run reviewer test command with coverage
       env:
-        MPLBACKEND: Agg
         HYPOTHESIS_PROFILE: ci
-      run: |
-        # Coverage visibility job: keep artifact generation even when unrelated
-        # broad-suite regressions exist in this branch.
-        uv run pytest tests/ --cov=py3plex --cov-report=term --cov-report=xml:coverage.xml
+        PYTEST_ADDOPTS: --cov-report=xml:coverage.xml
+      run: make test
 
     - name: Upload coverage xml artifact
       if: always()
