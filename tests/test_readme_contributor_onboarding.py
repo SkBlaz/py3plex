@@ -42,6 +42,14 @@ def test_readme_mentions_contributor_safety_policy(readme_content: str):
     assert "make ci" in readme_content
 
 
+def test_readme_tests_badge_tracks_default_branch_pushes(readme_content: str):
+    """The Tests badge should not be affected by scheduled workflow runs."""
+    assert (
+        "actions/workflows/tests.yml/badge.svg?branch=master&event=push"
+        in readme_content
+    )
+
+
 def test_readme_uses_test_coverage_badge_label(readme_content: str):
     """README should use the exact test coverage badge label casing."""
     assert "[![Test coverage]" in readme_content
