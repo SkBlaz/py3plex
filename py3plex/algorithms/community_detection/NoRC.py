@@ -22,7 +22,9 @@ from py3plex.core.nx_compat import nx_info, nx_to_scipy_sparse_matrix
 
 from .node_ranking import modularity, sparse_page_rank, stochastic_normalization
 
-global _RANK_GRAPH
+def _init_rank_worker(graph: sp.spmatrix) -> None:
+    global _RANK_GRAPH
+    _RANK_GRAPH = graph
 
 
 def page_rank_kernel(index_row: int) -> tuple[int, np.ndarray]:
@@ -92,7 +94,7 @@ def NoRC_communities_main(
     values = []
     
     jobs = [range(n)[i : i + parallel_step] for i in range(0, n, parallel_step)]
-    with mp.Pool(processes=parallel_step) as p:
+    with mp.Pool(processes=parallel_step, initializer=_init_rank_worker, initargs=(_RANK_GRAPH,)) as p:
         for batch in tqdm.tqdm(jobs):
             results = p.map(page_rank_kernel, batch)
             for nid, result_vector in results:

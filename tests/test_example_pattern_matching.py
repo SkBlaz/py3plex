@@ -6,9 +6,8 @@ import pytest
 
 MODULE_PATH = (
     Path(__file__).resolve().parents[1]
-    / "docs"
-    / "_downloads"
-    / "1ef72fc4aaa3ffe34e028f20e02a396b"
+    / "examples"
+    / "network_analysis"
     / "example_pattern_matching.py"
 )
 

@@ -231,6 +231,14 @@ def sparse_page_rank(
         return cast(np.ndarray, rank_vec.flatten())
 
 
+def _init_ppr_worker(network: sp.spmatrix, damping: float, spread_step: int, spread_percent: float) -> None:
+    global __graph_matrix, damping_hyper, spread_step_hyper, spread_percent_hyper
+    __graph_matrix = network
+    damping_hyper = damping
+    spread_step_hyper = spread_step
+    spread_percent_hyper = spread_percent
+
+
 def run_PPR(
     network: sp.spmatrix,
     cores: Optional[int] = None,
@@ -299,16 +307,7 @@ def run_PPR(
     # normalize the matrix
 
     network = stochastic_normalization(network)
-    global __graph_matrix
-    global damping_hyper
-    global spread_step_hyper
-    global spread_percent_hyper
-
-    damping_hyper = damping
-    spread_step_hyper = spread_step
-    spread_percent_hyper = spread_percent
-
-    __graph_matrix = network
+    worker_args = (network, damping, spread_step, spread_percent)
     if cores is None:
         cores = mp.cpu_count()
 
@@ -325,12 +324,13 @@ def run_PPR(
             ]  # generate jobs
 
     if not parallel:
+        _init_ppr_worker(*worker_args)
         for target in jobs:
             for x in target:
                 vector = page_rank_kernel(x)
                 yield vector
     else:
-        with mp.Pool(processes=cores) as p:
+        with mp.Pool(processes=cores, initializer=_init_ppr_worker, initargs=worker_args) as p:
             for batch in jobs:
                 results = p.map(page_rank_kernel, batch)
                 yield results

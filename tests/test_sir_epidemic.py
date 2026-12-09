@@ -8,9 +8,8 @@ import pytest
 
 MODULE_PATH = (
     Path(__file__).resolve().parents[1]
-    / "docs"
-    / "_downloads"
-    / "b240507cb6a9f6e0b9fc5d743f73d786"
+    / "examples"
+    / "advanced"
     / "sir_epidemic.py"
 )
 _MODULE_COUNTER = itertools.count()
