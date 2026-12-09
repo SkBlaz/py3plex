@@ -15,6 +15,7 @@ Usage:
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -25,7 +26,7 @@ from typing import Dict, List, Tuple
 # Paths
 REPO_ROOT = Path(__file__).parent.parent
 EXAMPLES_DIR = REPO_ROOT / "examples" / "getting_started"
-OUTPUTS_DIR = REPO_ROOT / "examples" / "docs_outputs"
+OUTPUTS_DIR = Path(os.environ.get("PY3PLEX_DOCS_OUTPUT_DIR", REPO_ROOT / "examples" / "docs_outputs"))
 MANIFEST_FILE = OUTPUTS_DIR / "manifest.json"
 
 

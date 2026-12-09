@@ -16,6 +16,7 @@ Usage:
 import argparse
 import difflib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -24,7 +25,7 @@ from typing import Dict, List, Tuple
 
 # Paths
 REPO_ROOT = Path(__file__).parent.parent
-OUTPUTS_DIR = REPO_ROOT / "examples" / "docs_outputs"
+OUTPUTS_DIR = Path(os.environ.get("PY3PLEX_DOCS_OUTPUT_DIR", REPO_ROOT / "examples" / "docs_outputs"))
 MANIFEST_FILE = OUTPUTS_DIR / "manifest.json"
 
 
