@@ -21,6 +21,17 @@ def test_main_tests_workflow_does_not_cache_cleared_venv():
     assert ".venv" not in cache_step
 
 
+def test_main_tests_workflow_installs_uv_with_python():
+    workflow = Path(__file__).resolve().parents[1] / ".github/workflows/tests.yml"
+    text = workflow.read_text(encoding="utf-8")
+    test_job = text.split("  test:\n", 1)[1].split("\n  test-minimal:", 1)[0]
+    uv_step = test_job.split("- name: Install uv", 1)[1].split(
+        "- name: Cache uv dependencies", 1
+    )[0]
+
+    assert "run: python -m pip install uv" in uv_step
+
+
 def test_pyproject_classifiers_include_python_313():
     pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
     text = pyproject.read_text(encoding="utf-8")
