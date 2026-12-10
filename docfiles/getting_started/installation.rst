@@ -390,7 +390,7 @@ Issue: Compilation errors on Windows
 
 **Solution:** Install Visual C++ Build Tools:
 
-1. Download from: https://visualstudio.microsoft.com/visual-cpp-build-tools/
+1. Download from: https://learn.microsoft.com/en-us/cpp/build/vscpp-step-0-installation?view=msvc-170
 2. Install "Desktop development with C++"
 3. Restart your shell, then retry installation
 
