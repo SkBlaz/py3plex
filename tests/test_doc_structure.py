@@ -52,6 +52,28 @@ def test_broken_toctree_and_doc_targets(tmp_path):
     )
 
 
+def test_documentation_homepage_ci_badges_match_readme():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    homepage = (ROOT / "docfiles/index.rst").read_text(encoding="utf-8")
+
+    readme_badges = {
+        label: (image, target)
+        for label, image, target in re.findall(
+            r"\[!\[([^\]]+)\]\(([^)]+)\)\]\(([^)]+)\)", readme
+        )
+    }
+    homepage_badges = {
+        label: (image, target)
+        for image, target, label in re.findall(
+            r"\.\. image:: ([^\n]+)\n\s+:target: ([^\n]+)\n\s+:alt: ([^\n]+)",
+            homepage,
+        )
+    }
+
+    for label in ("Tests", "Documentation"):
+        assert homepage_badges[label] == readme_badges[label]
+
+
 def _rst_first_python(path):
     text = path.read_text(encoding="utf-8")
     match = re.search(r"\.\. code-block:: python\n\n((?:    .*\n|\n)+)", text)

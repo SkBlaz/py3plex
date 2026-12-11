@@ -5,13 +5,13 @@ Py3plex: Multilayer Network Analysis
    :alt: Py3plex Visualization Showcase
    :align: center
 
-.. image:: https://github.com/SkBlaz/py3plex/actions/workflows/tests.yml/badge.svg
+.. image:: https://github.com/SkBlaz/py3plex/actions/workflows/tests.yml/badge.svg?branch=master&event=push
    :target: https://github.com/SkBlaz/py3plex/actions/workflows/tests.yml
    :alt: Tests
 
-.. image:: https://github.com/SkBlaz/py3plex/actions/workflows/code-quality.yml/badge.svg
-   :target: https://github.com/SkBlaz/py3plex/actions/workflows/code-quality.yml
-   :alt: Code Quality
+.. image:: https://github.com/SkBlaz/py3plex/actions/workflows/doc-coverage.yml/badge.svg
+   :target: https://github.com/SkBlaz/py3plex/actions/workflows/doc-coverage.yml
+   :alt: Documentation
 
 ----
 
