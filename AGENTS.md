@@ -9730,7 +9730,8 @@ are excluded; a layer pair needs at least two shared observations.
 - `.github/workflows/` - CI/CD pipelines (tests, examples, benchmarks, docs, fuzzing, formal verification)
 - `.github/workflows/formal.yml` - Lean 4 formal verification CI (runs `lake build` in `formal/`)
 - `conftest.py` - Pytest configuration
-- `verify_rewrite_engine.py` - Rewrite engine verification
+- `scripts/verify_rewrite_engine.py` - Rewrite engine verification
+- `scripts/quick_flaky_check.py`, `scripts/detect_flaky_tests.py` - Flaky test checks
 
 **Formal Verification** (Lean 4):
 - `formal/` - Lean 4 formal verification project (Phase 1 optimizer correctness)
@@ -10376,7 +10377,7 @@ Query results are automatically truncated to prevent overwhelming responses:
 
 ```bash
 # Run MCP server tests
-pytest tests/test_mcp_server.py -v
+pytest tests/test_mcp_server.py tests/test_mcp_startup.py -v
 
 # Test installation
 pip install -e ".[mcp]"

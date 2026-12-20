@@ -93,7 +93,7 @@ Median operation time across three additional fresh processes per case, run sequ
 
 ## Reproduce
 
-Run from the checkout containing the [benchmark harness](benchmarks/profile_memory.py), with the dependencies above installed. Choose an available CPU for `cpu`. The default sweep runs 24 synthetic cases at two sizes. The two extra invocations cover imports and real-data coverage.
+Run from the checkout containing the [benchmark harness](profile_memory.py), with the dependencies above installed. Choose an available CPU for `cpu`. The default sweep runs 24 synthetic cases at two sizes. The two extra invocations cover imports and real-data coverage.
 
 ```bash
 harness="$PWD/benchmarks/profile_memory.py"
@@ -120,7 +120,7 @@ for round in 1 2 3; do
 done
 ```
 
-The [raw measurements](benchmarks/memory-845c9dec.tsv) contain the 212 memory workers and 24 supplemental wall-time workers. Filter by `series=memory, mode=rss` to reproduce the resident-memory medians. Use `mode=trace` for byte-level allocation counts and `series=timing` for elapsed milliseconds. MiB values use 1,048,576 bytes. Blank fields indicate an inapplicable measurement.
+The [raw measurements](memory-845c9dec.tsv) contain the 212 memory workers and 24 supplemental wall-time workers. Filter by `series=memory, mode=rss` to reproduce the resident-memory medians. Use `mode=trace` for byte-level allocation counts and `series=timing` for elapsed milliseconds. MiB values use 1,048,576 bytes. Blank fields indicate an inapplicable measurement.
 
 ## Bootstrap phase attribution and implementation
 

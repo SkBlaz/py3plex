@@ -52,8 +52,6 @@ import networkx as nx
 from typing import Any, Dict, List, Optional, Set, Tuple
 from dataclasses import dataclass, field
 from py3plex.logging_config import get_logger
-from py3plex.dsl.registry import _convert_multigraph_to_simple
-from py3plex.dsl.provenance import ProvenanceBuilder
 
 # Import community detection algorithm (Louvain)
 try:
@@ -1089,6 +1087,8 @@ def _compute_measure(network: Any, measure: str, nodes: Optional[List] = None, a
     # Helper function for clustering that handles MultiGraphs
     def _clustering_with_multigraph_support(g):
         """Compute clustering, converting MultiGraph to Graph if needed."""
+        from py3plex.dsl.registry import _convert_multigraph_to_simple
+
         g = _convert_multigraph_to_simple(g)
         return nx.clustering(g)
     
@@ -1169,7 +1169,9 @@ def execute_query(network: Any, query: str) -> Dict[str, Any]:
         >>> result['count'] >= 0
         True
     """
-    # Initialize provenance builder
+    # py3plex.dsl re-exports this module, so defer DSL imports until use.
+    from py3plex.dsl.provenance import ProvenanceBuilder
+
     provenance_builder = ProvenanceBuilder("dsl_legacy")
     provenance_builder.start_timer()
     provenance_builder.set_network(network)

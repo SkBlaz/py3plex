@@ -3,7 +3,7 @@
 Quick Flaky Test Check - Runs a small subset of tests multiple times.
 
 Usage:
-    python quick_flaky_check.py
+    python scripts/quick_flaky_check.py
 """
 
 import subprocess
@@ -76,7 +76,7 @@ def run_quick_test():
     if flaky_found:
         print("\n  Some tests showed inconsistent behavior.")
         print("Run the full detection script for comprehensive analysis:")
-        print("   python detect_flaky_tests.py --runs 5")
+        print("   python scripts/detect_flaky_tests.py --runs 5")
     else:
         print("\n All tested files showed consistent behavior.")
     

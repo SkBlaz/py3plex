@@ -57,8 +57,8 @@ def test_no_new_markdown_files():
     expected_md_files = [
         ".github/copilot-instructions.md",
         "AGENTS.md",
-        "PLAN_MEMORY.md",
         "README.md",
+        "benchmarks/PLAN_MEMORY.md",
         "benchmarks/README.md",
         "docfiles/dev/flaky_tests_guide.md",
         "example_images/README.md",
