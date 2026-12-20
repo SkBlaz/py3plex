@@ -21,8 +21,8 @@ author = 'Blaž Škrlj'
 today = '2026'
 
 # The version info for the project
-version = '2.0.96'
-release = '2.0.96'
+version = '2.0.97'
+release = '2.0.97'
 
 # -- General configuration ---------------------------------------------------
 
