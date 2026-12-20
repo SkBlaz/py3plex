@@ -6,6 +6,13 @@ This page summarizes the release history of py3plex. For granular, date-stamped 
 Release History
 ---------------
 
+Version 2.0.97
+~~~~~~~~~~~~~~
+
+Released on 2026-12-20. The MCP server now starts in a fresh interpreter
+without a circular import in the legacy DSL. The ``mcp`` and ``optional``
+extras select MCP SDK 1.x, which supports the server's decorator API.
+
 Version 2.0.96
 ~~~~~~~~~~~~~~
 
