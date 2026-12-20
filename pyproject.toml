@@ -141,9 +141,9 @@ pyg = [
 dgl_compat = [
     "dgl>=0.9.0",
 ]
-# Optional: MCP server for AI agent integration (requires Python >=3.10)
+# MCP 2 removed the low-level Server decorators used by py3plex_mcp.
 mcp = [
-    "mcp>=0.9.0; python_version>='3.10'",
+    "mcp>=1,<2; python_version>='3.10'",
 ]
 # Optional: Dependencies for running advanced examples
 examples = [
@@ -160,7 +160,7 @@ optional = [
     "python-igraph>=0.10.0",
     "pyyaml>=5.1",
     "pyarrow>=10.0.0",
-    "mcp>=0.9.0; python_version>='3.10'",
+    "mcp>=1,<2; python_version>='3.10'",
     "sympy>=1.9",
 ]
 

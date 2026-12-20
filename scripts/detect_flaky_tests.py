@@ -7,9 +7,9 @@ This script runs the test suite multiple times to identify flaky tests
 analysis of the failures.
 
 Usage:
-    python detect_flaky_tests.py --runs 5 --output flaky_tests_report.json
-    python detect_flaky_tests.py --runs 10 --test-subset tests/test_dsl_v2.py
-    python detect_flaky_tests.py --runs 3 --parallel 4
+    python scripts/detect_flaky_tests.py --runs 5 --output flaky_tests_report.json
+    python scripts/detect_flaky_tests.py --runs 10 --test-subset tests/test_dsl_v2.py
+    python scripts/detect_flaky_tests.py --runs 3 --parallel 4
 """
 
 import argparse

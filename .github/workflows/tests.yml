@@ -37,6 +37,13 @@ jobs:
         python "$GITHUB_WORKSPACE/scripts/check_onboarding_notebooks.py"
         python "$GITHUB_WORKSPACE/scripts/check_onboarding_guides.py"
         python "$GITHUB_WORKSPACE/scripts/check_troubleshooting_examples.py"
+    - name: Exercise MCP startup against the installed wheel
+      run: |
+        cd "$RUNNER_TEMP"
+        wheel=(py3plex-dist/*.whl)
+        python -m pip install "${wheel[0]}[mcp]" pytest
+        cp "$GITHUB_WORKSPACE/tests/test_mcp_startup.py" .
+        python -m pytest -q test_mcp_startup.py
 
   test:
     # uv pip already resolved and installed dependencies for this runner.
