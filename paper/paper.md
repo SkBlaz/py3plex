@@ -15,14 +15,11 @@ authors:
     affiliation: 2
   - name: Boshko Koloski
     orcid: 0000-0002-7330-0579
-    equal-contrib: true
     affiliation: 1
   - name: Yana Melnyk
-    equal-contrib: false
     affiliation: 4
   - name: Benjamin Renoust
     orcid: 0000-0003-2692-9056
-    equal-contrib: true
     affiliation: 3
   - name: Blaž Škrlj
     orcid: 0000-0002-9916-8756
@@ -44,43 +41,69 @@ bibliography: paper.bib
 
 # Summary
 
-Multilayer networks represent systems with several kinds of relationships. Keeping those relationships in separate layers allows researchers to study each layer and the connections between them [@kivela2014; @boccaletti2014]. Py3plex is a Python library for analyzing and visualizing these networks.
+Py3plex is a Python library for analyzing and visualizing multilayer networks. In these networks, the same entity may have different neighbors in each layer, and edges may also connect layers [@kivela2014; @boccaletti2014].
 
-The original Py3plex publications focused on multilayer network representation, analysis, and visualization [@skrlj2019toolkit; @skrlj2019conference]. Version 2.0 adds a query language, expands the available algorithms, and provides tools for uncertainty analysis and recording how results were produced. It also includes a Model Context Protocol (MCP) server through which compatible assistants can access network analysis tools.
+A Py3plex query specifies which layers to compare and how to match their results. Py3plex 2.0 can rerun the entire query on resampled networks to measure the stability of node rankings. The 2.0 series also introduces a description length score for community partitions and a link prediction test that withholds edges before model fitting.
 
 # Statement of Need
 
-Researchers in fields such as social science, biology, and physics often need to compare relationships across layers. A network of people, for example, might contain separate layers for work and friendship. Combining these layers into one graph can hide whether a connection belongs to one setting or both.
+Which people rank among the ten most connected in both a workplace network and a friendship network? Summing degrees across layers gives the same score to someone with 19 workplace contacts and one friend as to someone with ten of each.
 
-General graph libraries such as NetworkX [@networkx] and igraph [@igraph] can store layer labels, but users must manage their interpretation. Dedicated multilayer packages offer data structures and analysis methods, while a researcher may still need to assemble separate tools for selecting layers, assessing uncertainty, and recording an analysis.
-
-Py3plex represents each occurrence of a node in a layer separately and supports edges within and between layers. It offers a query language for selecting and analyzing parts of a network, along with tools for uncertainty analysis and provenance. Its methods include community detection, centrality measures, diffusion simulations, embeddings, and multilayer visualization.
-
-For example, a researcher can use one query to select the work and friendship layers, calculate each node-layer pair’s degree, and return the highest-degree nodes in each layer. Comparing the two lists can reveal people whose connections differ between settings. By default, degree counts all edges attached to a node-layer pair, including inter-layer edges; the researcher must account for those edges when interpreting the rankings.
+If all edges lie within layers, a Py3plex query can rank people by degree in each layer. A coverage filter keeps only those who appear in both top-ten lists. Confidence intervals for individual degrees do not tell us how often a person would still appear on both lists if some connections went unrecorded.
 
 # State of the Field
 
-General graph libraries such as NetworkX [@networkx] and igraph [@igraph] provide data structures and algorithms that can be used with layer labels. Dedicated multilayer packages include pymnet [@pymnet] and MultiNetX [@multinex], both of which provide multilayer representations and operations. Pymnet also supports models with multiple aspects. MuxViz [@muxviz] provides multilayer analysis and visualization in R; Tulip [@Tulip] offers general graph visualization and analysis with Python support.
+NetworkX [@networkx] and igraph [@igraph] can store layer labels as attributes. In pymnet [@pymnet] and MultiNetX [@multinex], layers are part of the network representation. Pymnet also supports multiple aspects, such as relation type and time. MuxViz [@muxviz] combines multilayer analysis and visualization in R, while Tulip [@Tulip] provides graph analysis and visualization with Python bindings.
 
-Py3plex 2.0 extends the existing Py3plex library, retaining its NetworkX-based representation and API. This allows its new query and uncertainty features to work with networks built using the earlier library. Researchers can choose among these tools according to their needs, such as pymnet's support for multiple aspects or muxViz's visualization tools.
+Py3plex combines NetworkX graph storage with a domain-specific language in Python for specifying layer selection, cross-layer comparisons, and resampling in one query.
+
+# New functionality in Py3plex 2.0
+
+The 2019 conference paper described network decomposition, statistical analysis, and a diagonal projection for displaying layers and their connections [@skrlj2019conference]. The journal article also covered slicing, aggregation, traversal, and the use of node embeddings to speed up layout computation [@skrlj2019toolkit].
+
+The 1.x releases introduced the Python query language, including coverage filters and sliding time windows. By version 1.1.7, Py3plex could estimate uncertainty in individual node measures, compare community assignments across runs, and compute spectral embeddings of node-layer pairs. For supported queries, a replay bundle stored the query and a snapshot of the input network together.
+
+## Resampling complete queries
+
+Version 1.1.7 resampled edges when bootstrapping individual measures but reused the input graph when propagating uncertainty through a whole query. Since 2.0.93, Py3plex can rerun the query after drawing edges with replacement or independently dropping each edge with a specified probability. In the workplace example, it recomputes both rankings and reports the fraction of runs in which a person appears on both lists.
+
+For approximate betweenness centrality, version 2.0.9 separated the number of source nodes sampled for shortest-path calculations from the number of bootstrap replicates specified for the query. An analysis might use 100 source nodes on each of 500 bootstrap networks.
+
+## Comparing community partitions
+
+In 1.x, Py3plex reported a minimum description length score only for fitted stochastic block models. Version 2.0.2 added a score that takes a network and a partition as inputs. We can therefore compare Louvain and Leiden partitions of the same network.
+
+The score favors partitions that require fewer bits to encode community assignments and edges within each layer. A separate term for inter-layer edges can distinguish partitions that group nodes identically within layers but align communities differently across layers. The model counts parallel edges once and ignores edge weights.
+
+## Evaluating link prediction
+
+The 1.x routine split examples into training and test sets after receiving precomputed embeddings, which could already encode the test links. The evaluator added in 2.0.95 removes all parallel edges for each held-out pair of node-layer endpoints before fitting the embedding model. It draws negative examples from pairs with no edge in the original graph. Links between copies of the same node in different layers remain in the training graph and are excluded from prediction targets.
+
+## Query identity and planning
+
+In 1.x, compiled queries that differed only in bootstrap sample count or per-layer ranking cutoff could share an identifier. Since 2.0.7 the identifier includes both settings. Before reusing a result, the compiled-query cache also checks graph structure and attributes, parameter values, and execution settings.
+
+On request, the 2.0 planner shows the original and rewritten logical plans and identifies the rules applied. For example, it can merge duplicate requests for degree in the plan. These rewrites are diagnostic: the executor still evaluates the original query.
 
 # Software Design
 
-Py3plex represents a node in a layer as a pair `(node_id, layer_id)`. Its core network stores these pairs and their edges in a NetworkX MultiGraph or MultiDiGraph. This choice gives users access to NetworkX data structures and algorithms without requiring a dense tensor for the network. It also means that a node's role can be studied separately in each layer.
+We use `(node_id, layer_id)` pairs as keys in a NetworkX `MultiGraph` or `MultiDiGraph`. This representation preserves parallel edges and allows layers to contain different sets of nodes. When loading a multiplex network, Py3plex can connect copies of the same node across layers. A `coupling` tag distinguishes these generated edges from observed ties.
 
-The library supports multilayer networks whose node sets differ across layers and multiplex networks in which nodes have counterparts across layers. Inter-layer edges in a general multilayer network are specified by the user. For multiplex networks loaded through the network loader, Py3plex can create coupling edges between replicas of the same node; these generated edges have a distinct type tag.
+Grouping nodes by layer changes which nodes are ranked together. The default degree count still includes inter-layer edges. Computing degree on the subgraph induced by a single layer excludes them. For matrix-based methods, Py3plex builds a sparse supra-adjacency matrix with within-layer edges in the diagonal blocks and inter-layer edges in the off-diagonal blocks.
 
-NetworkX interoperability has a trade-off. Some analyses operate directly on the multilayer representation, whereas others restrict the network to a layer or project it to a single graph before applying a delegated algorithm. For example, a degree calculated on a single layer counts connections within that layer, while a degree calculated on the full network can also count inter-layer connections. The execution path therefore matters when interpreting a result. For matrix-based analysis, Py3plex can also construct a supra-adjacency matrix, with within-layer connections on diagonal blocks and inter-layer connections on off-diagonal blocks. For performance, the library includes vectorized layer aggregation and a query planner that can reorder stages of a query.
-
-Queries are represented internally as an abstract syntax tree, which can be inspected before execution. In supported workflows, the result can retain the query and its provenance alongside uncertainty estimates. The library also provides temporal network operations, network embeddings, and layouts that display layers and their inter-layer edges.
+The query builder constructs an abstract syntax tree independently of the network. Py3plex binds parameter values and resolves layer names at execution time, so the same tree can be reused across network snapshots.
 
 # Research impact statement
 
-Earlier versions of Py3plex have been used to visualize gene communities in a temporal study of grapevine infection [@SkrljEtAl2021] and to analyze and visualize networks in a comparison of nine languages [@SkrljPollak2019]. Py3plex was also included in a comparative study of multilayer software that examined operator coverage and scalability [@Panayiotou2024]. These studies used earlier versions of the library.
+Earlier versions of Py3plex were used to visualize gene communities in a temporal study of grapevine infection [@SkrljEtAl2021] and to compare networks constructed from nine languages [@SkrljPollak2019]. @Panayiotou2024 included Py3plex in a comparison of multilayer software that examined operator coverage and scalability.
 
 # Availability
 
 Py3plex is released under the MIT licence. The repository also contains third-party Infomap code distributed under the GNU Affero General Public License version 3 or later. The source code, documentation and examples are available on [GitHub](https://github.com/SkBlaz/py3plex), and the package is available on [PyPI](https://pypi.org/project/py3plex/).
+
+# Author contributions
+
+Evgenija Popchanovska and Blaž Škrlj contributed equally to developing Py3plex 2.0 and writing the manuscript. Škrlj also directed the software engineering effort. Boshko Koloski, Yana Melnyk, and Benjamin Renoust each reviewed the code, contributed fixes, and helped revise the manuscript.
 
 # AI usage disclosure
 
