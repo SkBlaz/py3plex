@@ -47,9 +47,9 @@ A Py3plex query specifies which layers to compare and how to match their results
 
 # Statement of Need
 
-Which people rank among the ten most connected in both a workplace network and a friendship network? Summing degrees across layers gives the same score to someone with 19 workplace contacts and one friend as to someone with ten of each.
+An entity can have a high total degree in a multilayer network even if all its edges occur in a single layer. To identify hubs common to several layers, network scientists can select the $k$ highest-degree nodes in each layer and compute the intersection of the resulting sets of entity identifiers.
 
-If all edges lie within layers, a Py3plex query can rank people by degree in each layer. A coverage filter keeps only those who appear in both top-ten lists. Confidence intervals for individual degrees do not tell us how often a person would still appear on both lists if some connections went unrecorded.
+Removing an edge between two nodes can change the rank of a third node without changing its degree. Marginal confidence intervals for degree therefore do not determine the stability of the intersection. Py3plex specifies the ranking and intersection in a single query and repeats both operations on each resampled network.
 
 # State of the Field
 
@@ -65,7 +65,7 @@ The 1.x releases introduced the Python query language, including coverage filter
 
 ## Resampling complete queries
 
-Version 1.1.7 resampled edges when bootstrapping individual measures but reused the input graph when propagating uncertainty through a whole query. Since 2.0.93, Py3plex can rerun the query after drawing edges with replacement or independently dropping each edge with a specified probability. In the workplace example, it recomputes both rankings and reports the fraction of runs in which a person appears on both lists.
+Version 1.1.7 resampled edges when bootstrapping individual measures but reused the input graph when propagating uncertainty through a whole query. Since 2.0.93, Py3plex can rerun the query after drawing edges with replacement or independently dropping each edge with a specified probability. For the intersection defined above, an entity's selection frequency is the fraction of replicates in which it ranks among the top $k$ in every selected layer.
 
 For approximate betweenness centrality, version 2.0.9 separated the number of source nodes sampled for shortest-path calculations from the number of bootstrap replicates specified for the query. An analysis might use 100 source nodes on each of 500 bootstrap networks.
 
