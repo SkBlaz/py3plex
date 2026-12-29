@@ -79,7 +79,7 @@ When approximating betweenness centrality, researchers can now choose the number
 
 ## Comparing community partitions
 
-Py3plex 1.x reported description length only when fitting a stochastic block model (SBM). In an SBM, the probability of an edge between two nodes depends on their group memberships [@holland1983]. Version 2.0 scores a partition regardless of how it was obtained. We can now compare the partitions that multilayer Louvain [@blondel2008] and Leiden [@traag2019] produce on the same network.
+Py3plex 1.x reported description length only when fitting a stochastic block model (SBM). In an SBM, the probability of an edge between two nodes depends on their group memberships [@holland1983]. Version 2.0 scores a partition regardless of how it was obtained. We can now compare the partitions that Louvain [@blondel2008] and Leiden [@traag2019] find on the same network when both optimize multilayer modularity [@mucha2010].
 
 Splitting a community can make the edges easier to describe, but it takes extra bits to record the new group. The minimum description length principle [@rissanen1978] favors the partition with the lowest total cost in bits. Py3plex estimates both costs for each layer and adds a term for edges between layers. This term accounts for how communities in one layer align with those in another. The score ignores edge weights and counts parallel edges as one.
 
